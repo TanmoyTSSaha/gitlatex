@@ -1,0 +1,11 @@
+{
+  "name": "gitlatex",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @gitlatex/web dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "worker": "pnpm --filter @gitlatex/tex-worker start"
+  },
+  "packageManager": "pnpm@9.15.0"
+}
