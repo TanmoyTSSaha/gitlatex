@@ -11,7 +11,10 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1101.0",
+    "@gitlatex/shared": "workspace:*",
     "@monaco-editor/react": "^4.7.0",
+    "bullmq": "^5.34.5",
+    "ioredis": "^5.4.2",
     "monaco-editor": "^0.56.0",
     "next": "16.2.12",
     "next-auth": "5.0.0-beta.32",

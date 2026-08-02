@@ -47,6 +47,8 @@ export const CompileJobDataSchema = z.object({
   owner: z.string().min(1),
   repo: z.string().min(1),
   branch: z.string().min(1),
+  /** Short-lived GitHub token for shallow clone (MVP). Prefer Redis TLS. */
+  cloneToken: z.string().min(1).optional(),
 });
 
 export type CompileJobData = z.infer<typeof CompileJobDataSchema>;

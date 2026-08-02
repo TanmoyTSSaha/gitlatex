@@ -74,4 +74,18 @@ describe("CompileJobDataSchema", () => {
     });
     assert.equal(parsed.jobId, "job-1");
   });
+
+  it("accepts optional cloneToken", () => {
+    const parsed = CompileJobDataSchema.parse({
+      jobId: "job-1",
+      workspaceId: "ws-1",
+      mainFile: "main.tex",
+      patchKey: "patches/job-1.json",
+      owner: "acme",
+      repo: "paper",
+      branch: "main",
+      cloneToken: "gho_xxx",
+    });
+    assert.equal(parsed.cloneToken, "gho_xxx");
+  });
 });
