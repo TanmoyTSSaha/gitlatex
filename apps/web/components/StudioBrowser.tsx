@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CompileButton } from "@/components/CompileButton";
 import { EditorPane } from "@/components/EditorPane";
 import { FileTree, type FileTreeEntry } from "@/components/FileTree";
+import { SaveDialog, type SaveSuccess } from "@/components/SaveDialog";
 
 const PdfPreview = dynamic(
   () =>
@@ -49,8 +50,22 @@ export function StudioBrowser(props: {
   const [loadingFile, setLoadingFile] = useState(false);
   const [pdfJobId, setPdfJobId] = useState<string | null>(null);
   const [compileLog, setCompileLog] = useState<string | null>(null);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const fileContentsRef = useRef(fileContents);
   fileContentsRef.current = fileContents;
+
+  const dirtyFiles = fileContents;
+  const hasDirtyFiles = Object.keys(dirtyFiles).length > 0;
+
+  const onSaveSuccess = useCallback((result: SaveSuccess) => {
+    const short = result.commitSha.slice(0, 7);
+    setSaveMessage(
+      result.pullRequestUrl
+        ? `Saved ${short} on ${result.branch} — PR opened`
+        : `Saved ${short} on ${result.branch}`,
+    );
+  }, []);
 
   const texOptions = useMemo(() => rootTexFiles(entries), [entries]);
 
@@ -233,6 +248,24 @@ export function StudioBrowser(props: {
               Compile
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setSaveMessage(null);
+              setSaveOpen(true);
+            }}
+            disabled={!workspaceId || !hasDirtyFiles}
+            className="rounded border border-zinc-300 bg-white px-3 py-1 text-xs font-medium text-zinc-900 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+            title={
+              !workspaceId
+                ? "Waiting for workspace…"
+                : !hasDirtyFiles
+                  ? "Open or edit a file first"
+                  : "Save changes to GitHub"
+            }
+          >
+            Save
+          </button>
           <Link
             href="/"
             className="text-sm text-zinc-600 underline-offset-2 hover:underline dark:text-zinc-400"
@@ -242,6 +275,15 @@ export function StudioBrowser(props: {
         </div>
       </header>
 
+      {saveMessage && (
+        <div
+          className="shrink-0 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-100"
+          role="status"
+        >
+          {saveMessage}
+        </div>
+      )}
+
       {workspaceError && (
         <div
           className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100"
@@ -249,6 +291,17 @@ export function StudioBrowser(props: {
         >
           Workspace unavailable — compile disabled: {workspaceError}
         </div>
+      )}
+
+      {workspaceId && (
+        <SaveDialog
+          open={saveOpen}
+          workspaceId={workspaceId}
+          branch={branch}
+          files={dirtyFiles}
+          onClose={() => setSaveOpen(false)}
+          onSuccess={onSaveSuccess}
+        />
       )}
 
       <div className="flex min-h-0 flex-1">
