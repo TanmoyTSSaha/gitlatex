@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export { assertSafeRelPath, resolveUnderRoot } from "./paths.js";
+export { assertSafeRelPath, resolveUnderRoot } from "./paths";
 
 export const CompileRequestSchema = z.object({
   workspaceId: z.string().min(1),
