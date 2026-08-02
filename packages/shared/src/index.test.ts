@@ -10,10 +10,17 @@ describe("CompileRequestSchema", () => {
   it("accepts a minimal valid request", () => {
     const parsed = CompileRequestSchema.parse({
       workspaceId: "ws-1",
-      mainFile: "main.tex",
+      mainFile: "software_engineering_resume.tex",
+      files: { "software_engineering_resume.tex": "% draft" },
     });
-    assert.equal(parsed.workspaceId, "ws-1");
-    assert.deepEqual(parsed.files, {});
+    assert.equal(parsed.mainFile, "software_engineering_resume.tex");
+    assert.equal(parsed.files["software_engineering_resume.tex"], "% draft");
+  });
+
+  it("rejects empty mainFile", () => {
+    assert.throws(() =>
+      CompileRequestSchema.parse({ workspaceId: "ws-1", mainFile: "" }),
+    );
   });
 });
 
@@ -23,9 +30,23 @@ describe("SaveRequestSchema", () => {
       SaveRequestSchema.parse({
         workspaceId: "ws-1",
         mode: "new_branch",
-        commitMessage: "save",
+        commitMessage: "update resume",
+        openPullRequest: true,
+        baseBranch: "master",
       }),
     );
+  });
+
+  it("accepts new_branch with newBranchName", () => {
+    const parsed = SaveRequestSchema.parse({
+      workspaceId: "ws-1",
+      mode: "new_branch",
+      commitMessage: "update resume",
+      newBranchName: "feat/resume-tweaks",
+      openPullRequest: true,
+      baseBranch: "master",
+    });
+    assert.equal(parsed.openPullRequest, true);
   });
 
   it("rejects openPullRequest without new_branch mode", () => {
