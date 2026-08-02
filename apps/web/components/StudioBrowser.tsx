@@ -1,10 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { CompileButton } from "@/components/CompileButton";
 import { EditorPane } from "@/components/EditorPane";
 import { FileTree, type FileTreeEntry } from "@/components/FileTree";
 
+const PdfPreview = dynamic(
+  () =>
+    import("@/components/PdfPreview").then((m) => m.PdfPreview),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-1 items-center justify-center p-4 text-xs text-zinc-400 dark:text-zinc-500">
+        Loading preview…
+      </div>
+    ),
+  },
+);
 function rootTexFiles(entries: FileTreeEntry[]): string[] {
   return entries
     .filter(
@@ -33,6 +47,8 @@ export function StudioBrowser(props: {
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [loadingTree, setLoadingTree] = useState(true);
   const [loadingFile, setLoadingFile] = useState(false);
+  const [pdfJobId, setPdfJobId] = useState<string | null>(null);
+  const [compileLog, setCompileLog] = useState<string | null>(null);
   const fileContentsRef = useRef(fileContents);
   fileContentsRef.current = fileContents;
 
@@ -190,6 +206,33 @@ export function StudioBrowser(props: {
               )}
             </select>
           </label>
+          {workspaceId && mainFile ? (
+            <CompileButton
+              workspaceId={workspaceId}
+              mainFile={mainFile}
+              files={fileContents}
+              onCompleted={(jobId) => {
+                setPdfJobId(jobId);
+                setCompileLog(null);
+              }}
+              onFailed={(error, log) => {
+                setCompileLog(log?.trim() ? log : error);
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="rounded border border-zinc-300 bg-white px-3 py-1 text-xs font-medium text-zinc-900 opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              title={
+                !workspaceId
+                  ? "Waiting for workspace…"
+                  : "Select a main .tex file"
+              }
+            >
+              Compile
+            </button>
+          )}
           <Link
             href="/"
             className="text-sm text-zinc-600 underline-offset-2 hover:underline dark:text-zinc-400"
@@ -204,7 +247,7 @@ export function StudioBrowser(props: {
           className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100"
           role="status"
         >
-          Workspace unavailable (compile will need it later): {workspaceError}
+          Workspace unavailable — compile disabled: {workspaceError}
         </div>
       )}
 
@@ -252,9 +295,17 @@ export function StudioBrowser(props: {
           <div className="border-b border-zinc-200 px-3 py-2 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
             PDF preview
           </div>
-          <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-zinc-400 dark:text-zinc-500">
-            Preview will appear here
-          </div>
+          <PdfPreview jobId={pdfJobId} />
+          {compileLog && (
+            <div className="max-h-48 shrink-0 overflow-auto border-t border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950">
+              <div className="sticky top-0 border-b border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-red-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-red-400">
+                Compile log
+              </div>
+              <pre className="whitespace-pre-wrap break-words px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-700 dark:text-zinc-300">
+                {compileLog}
+              </pre>
+            </div>
+          )}
         </aside>
       </div>
     </div>
