@@ -8,6 +8,7 @@ import {
 } from "@/lib/compile";
 import { query } from "@/lib/db";
 import { putJson } from "@/lib/blob";
+import { ensureWorkerRunning } from "@/lib/excloud";
 import { enqueueCompileJob } from "@/lib/queue";
 import { requireWorkspaceOwned, WorkspaceError } from "@/lib/workspace";
 
@@ -70,6 +71,15 @@ export async function POST(req: NextRequest) {
     );
 
     await enqueueCompileJob(jobData);
+
+    try {
+      await ensureWorkerRunning();
+    } catch (err) {
+      console.error(
+        "[compile] ensureWorkerRunning failed (job remains queued):",
+        err instanceof Error ? err.message : err,
+      );
+    }
 
     await query(
       `UPDATE workspaces SET last_active_at = now() WHERE id = $1`,

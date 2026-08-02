@@ -1,0 +1,40 @@
+#cloud-config
+# Example cloud-init for the GitLaTeX TeX worker VM on Excloud.
+# Bake this (or equivalent) into the VM so `exc compute start` → Docker starts → worker listens.
+#
+# Replace IMAGE and mount a secrets file or inject env via systemd EnvironmentFile.
+
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+
+runcmd:
+  - systemctl enable --now docker
+  - mkdir -p /opt/gitlatex
+  - |
+    cat >/opt/gitlatex/docker-compose.yml <<'EOF'
+    services:
+      tex-worker:
+        image: ghcr.io/YOUR_ORG/gitlatex-tex-worker:latest
+        restart: unless-stopped
+        env_file:
+          - /opt/gitlatex/worker.env
+        volumes:
+          - /tmp/compile:/tmp/compile
+    EOF
+  - |
+    cat >/opt/gitlatex/worker.env <<'EOF'
+    REDIS_URL=
+    DATABASE_URL=
+    BLOB_READ_WRITE_TOKEN=
+    EXCLOUD_API_TOKEN=
+    EXCLOUD_VM_ID=
+    WORKER_IDLE_STOP_MS=600000
+    COMPILE_TIMEOUT_MS=120000
+    COMPILE_TMP_ROOT=/tmp/compile
+    EOF
+  - docker compose -f /opt/gitlatex/docker-compose.yml pull || true
+  - docker compose -f /opt/gitlatex/docker-compose.yml up -d
+
+final_message: "GitLaTeX tex-worker cloud-init finished"

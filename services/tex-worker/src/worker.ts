@@ -1,5 +1,5 @@
 import { Pool } from "pg";
-import { Worker } from "bullmq";
+import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { rm, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,6 +8,12 @@ import { assertSafeRelPath, CompileJobDataSchema } from "@gitlatex/shared";
 import { applyPatchFiles, cloneRepo } from "./clone.js";
 import { compileLatex } from "./compile.js";
 import { deleteObject, getObjectBuffer, putBytes } from "./blob.js";
+import { stopExcloudVm } from "./excloud.js";
+import {
+  canAutoStopVm,
+  createIdleStopController,
+  resolveIdleStopMs,
+} from "./idle-stop.js";
 
 const JobSchema = CompileJobDataSchema.extend({
   cloneToken: z.string().min(1).optional(),
@@ -74,9 +80,47 @@ const connection = new Redis(redisUrl, {
   maxRetriesPerRequest: null,
 });
 
+const compileQueue = new Queue("compile", { connection });
+
+async function getCompileQueueDepth(): Promise<number> {
+  const counts = await compileQueue.getJobCounts(
+    "waiting",
+    "active",
+    "delayed",
+    "paused",
+  );
+  return (
+    (counts.waiting ?? 0) +
+    (counts.active ?? 0) +
+    (counts.delayed ?? 0) +
+    (counts.paused ?? 0)
+  );
+}
+
+const idleStop = canAutoStopVm()
+  ? createIdleStopController({
+      getQueueDepth: getCompileQueueDepth,
+      stopVm: stopExcloudVm,
+      idleMs: resolveIdleStopMs(),
+    })
+  : null;
+
+if (idleStop) {
+  console.log(
+    `[tex-worker] idle auto-stop enabled (ms=${resolveIdleStopMs()})`,
+  );
+  setInterval(() => {
+    void idleStop.onJobSettled();
+  }, 30_000);
+} else {
+  console.log(
+    "[tex-worker] idle auto-stop disabled (missing EXCLOUD_VM_ID / token)",
+  );
+}
+
 console.log(`[tex-worker] listening on queue "compile"`);
 
-new Worker(
+const worker = new Worker(
   "compile",
   async (job) => {
     const data = JobSchema.parse(job.data);
@@ -178,3 +222,15 @@ new Worker(
   },
   { connection },
 );
+
+worker.on("active", () => {
+  idleStop?.onJobActive();
+});
+
+worker.on("completed", () => {
+  void idleStop?.onJobSettled();
+});
+
+worker.on("failed", () => {
+  void idleStop?.onJobSettled();
+});
