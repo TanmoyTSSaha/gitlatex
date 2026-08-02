@@ -1,6 +1,40 @@
-import { signIn } from "@/lib/auth";
+import { auth, signIn, signOut } from "@/lib/auth";
+import { RepoPicker } from "@/components/RepoPicker";
 
-export default function Home() {
+export default async function Home() {
+  const session = await auth();
+
+  if (session?.user) {
+    return (
+      <div className="flex flex-1 flex-col items-center bg-zinc-50 px-6 py-16 font-sans dark:bg-black">
+        <main className="flex w-full max-w-lg flex-col items-center gap-8">
+          <div className="flex w-full flex-col items-center gap-2 text-center">
+            <h1 className="text-4xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+              GitLaTeX
+            </h1>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Signed in as {session.user.name ?? session.user.email ?? "GitHub user"}
+            </p>
+            <form
+              action={async () => {
+                "use server";
+                await signOut({ redirectTo: "/" });
+              }}
+            >
+              <button
+                type="submit"
+                className="text-xs text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
+              >
+                Sign out
+              </button>
+            </form>
+          </div>
+          <RepoPicker />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col items-center justify-center bg-zinc-50 px-6 font-sans dark:bg-black">
       <main className="flex w-full max-w-lg flex-col items-center gap-8 text-center">
