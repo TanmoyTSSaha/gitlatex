@@ -1,8 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { EditorPane } from "@/components/EditorPane";
 import { FileTree, type FileTreeEntry } from "@/components/FileTree";
+
+function rootTexFiles(entries: FileTreeEntry[]): string[] {
+  return entries
+    .filter(
+      (e) =>
+        e.type === "blob" &&
+        !e.path.includes("/") &&
+        e.path.toLowerCase().endsWith(".tex"),
+    )
+    .map((e) => e.path)
+    .sort((a, b) => a.localeCompare(b));
+}
 
 export function StudioBrowser(props: {
   owner: string;
@@ -12,12 +25,16 @@ export function StudioBrowser(props: {
   const { owner, repo, branch } = props;
   const [entries, setEntries] = useState<FileTreeEntry[]>([]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [content, setContent] = useState<string>("");
-  const [sha, setSha] = useState<string | null>(null);
+  const [fileContents, setFileContents] = useState<Record<string, string>>({});
+  const [mainFile, setMainFile] = useState<string | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [loadingTree, setLoadingTree] = useState(true);
   const [loadingFile, setLoadingFile] = useState(false);
+  const fileContentsRef = useRef(fileContents);
+  fileContentsRef.current = fileContents;
+
+  const texOptions = useMemo(() => rootTexFiles(entries), [entries]);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,7 +52,12 @@ export function StudioBrowser(props: {
           throw new Error(body?.error ?? `Tree failed (${res.status})`);
         }
         const data = (await res.json()) as FileTreeEntry[];
-        if (!cancelled) setEntries(data);
+        if (cancelled) return;
+        setEntries(data);
+        const roots = rootTexFiles(data);
+        setMainFile((prev) =>
+          prev && roots.includes(prev) ? prev : (roots[0] ?? null),
+        );
       } catch (err) {
         if (!cancelled) {
           setTreeError(err instanceof Error ? err.message : "Failed to load tree");
@@ -52,10 +74,14 @@ export function StudioBrowser(props: {
   const onSelectFile = useCallback(
     async (path: string) => {
       setSelectedPath(path);
-      setLoadingFile(true);
       setFileError(null);
-      setContent("");
-      setSha(null);
+
+      if (Object.prototype.hasOwnProperty.call(fileContentsRef.current, path)) {
+        setLoadingFile(false);
+        return;
+      }
+
+      setLoadingFile(true);
       try {
         const res = await fetch(
           `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/file?path=${encodeURIComponent(path)}&ref=${encodeURIComponent(branch)}`,
@@ -67,8 +93,11 @@ export function StudioBrowser(props: {
           throw new Error(body?.error ?? `File failed (${res.status})`);
         }
         const data = (await res.json()) as { content: string; sha: string };
-        setContent(data.content);
-        setSha(data.sha);
+        setFileContents((prev) =>
+          Object.prototype.hasOwnProperty.call(prev, path)
+            ? prev
+            : { ...prev, [path]: data.content },
+        );
       } catch (err) {
         setFileError(err instanceof Error ? err.message : "Failed to load file");
       } finally {
@@ -78,9 +107,22 @@ export function StudioBrowser(props: {
     [owner, repo, branch],
   );
 
+  const onChange = useCallback(
+    (value: string) => {
+      if (!selectedPath) return;
+      setFileContents((prev) => ({ ...prev, [selectedPath]: value }));
+    },
+    [selectedPath],
+  );
+
+  const editorValue =
+    selectedPath && Object.prototype.hasOwnProperty.call(fileContents, selectedPath)
+      ? fileContents[selectedPath]!
+      : "";
+
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
-      <header className="flex items-center justify-between gap-4 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+    <div className="flex h-dvh flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">
             {owner}/{repo}
@@ -88,15 +130,35 @@ export function StudioBrowser(props: {
           <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
             branch {branch}
             {selectedPath ? ` · ${selectedPath}` : ""}
-            {sha ? ` · ${sha.slice(0, 7)}` : ""}
           </p>
         </div>
-        <Link
-          href="/"
-          className="shrink-0 text-sm text-zinc-600 underline-offset-2 hover:underline dark:text-zinc-400"
-        >
-          All repos
-        </Link>
+        <div className="flex shrink-0 items-center gap-3">
+          <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+            <span>Main file</span>
+            <select
+              className="max-w-48 rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              value={mainFile ?? ""}
+              onChange={(e) => setMainFile(e.target.value || null)}
+              disabled={texOptions.length === 0}
+            >
+              {texOptions.length === 0 ? (
+                <option value="">No root .tex</option>
+              ) : (
+                texOptions.map((path) => (
+                  <option key={path} value={path}>
+                    {path}
+                  </option>
+                ))
+              )}
+            </select>
+          </label>
+          <Link
+            href="/"
+            className="text-sm text-zinc-600 underline-offset-2 hover:underline dark:text-zinc-400"
+          >
+            All repos
+          </Link>
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -118,26 +180,35 @@ export function StudioBrowser(props: {
           )}
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-auto p-4">
-          {!selectedPath && (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">
-              Select a file from the tree.
+        <main className="relative min-w-0 flex-1 overflow-hidden">
+          {loadingFile && (
+            <p className="absolute left-4 top-4 z-10 text-sm text-zinc-400">
+              Loading file…
             </p>
           )}
-          {loadingFile && (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">Loading file…</p>
-          )}
           {fileError && (
-            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+            <p
+              className="absolute left-4 top-4 z-10 text-sm text-red-600 dark:text-red-400"
+              role="alert"
+            >
               {fileError}
             </p>
           )}
-          {selectedPath && !loadingFile && !fileError && (
-            <pre className="overflow-auto whitespace-pre-wrap rounded-md border border-zinc-200 bg-white p-3 font-mono text-xs leading-5 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100">
-              {content}
-            </pre>
-          )}
+          <EditorPane
+            path={selectedPath && !fileError ? selectedPath : null}
+            value={editorValue}
+            onChange={onChange}
+          />
         </main>
+
+        <aside className="flex w-72 shrink-0 flex-col border-l border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="border-b border-zinc-200 px-3 py-2 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+            PDF preview
+          </div>
+          <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-zinc-400 dark:text-zinc-500">
+            Preview will appear here
+          </div>
+        </aside>
       </div>
     </div>
   );
