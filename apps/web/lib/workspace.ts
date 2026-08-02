@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
-import path from "node:path";
+import { assertSafeRelPath } from "@gitlatex/shared";
 import { query } from "@/lib/db";
+
+export { assertSafeRelPath };
 
 export class WorkspaceError extends Error {
   constructor(
@@ -21,35 +23,6 @@ export type WorkspaceRow = {
   created_at: Date;
   last_active_at: Date;
 };
-
-/**
- * Reject path traversal, absolute paths, and null bytes.
- * Returns the trimmed relative path on success.
- */
-export function assertSafeRelPath(rel: string): string {
-  if (typeof rel !== "string") {
-    throw new Error("Path must be a string");
-  }
-  const trimmed = rel.trim();
-  if (!trimmed) {
-    throw new Error("Path must not be empty");
-  }
-  if (trimmed.includes("\0")) {
-    throw new Error("Path must not contain null bytes");
-  }
-  if (path.isAbsolute(trimmed) || trimmed.startsWith("/") || trimmed.startsWith("\\")) {
-    throw new Error("Path must be relative");
-  }
-  // Windows drive / UNC
-  if (/^[a-zA-Z]:[\\/]/.test(trimmed) || trimmed.startsWith("\\\\")) {
-    throw new Error("Path must be relative");
-  }
-  const segments = trimmed.split(/[/\\]/);
-  if (segments.some((s) => s === "..")) {
-    throw new Error("Path must not contain '..'");
-  }
-  return trimmed;
-}
 
 export async function createWorkspace(input: {
   userId: string;

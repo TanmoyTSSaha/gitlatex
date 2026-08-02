@@ -1,13 +1,15 @@
 import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import path from "node:path";
+import { assertSafeRelPath, resolveUnderRoot } from "@gitlatex/shared";
 
 export async function compileLatex(opts: {
   workspaceDir: string;
   mainFile: string;
   timeoutMs: number;
 }): Promise<{ ok: boolean; pdfPath?: string; log: string }> {
-  const main = path.join(opts.workspaceDir, opts.mainFile);
+  const safeMain = assertSafeRelPath(opts.mainFile);
+  const main = resolveUnderRoot(opts.workspaceDir, safeMain);
   await access(main);
 
   const logChunks: string[] = [];
@@ -16,7 +18,7 @@ export async function compileLatex(opts: {
     code = await new Promise<number>((resolve, reject) => {
       const child = spawn(
         "latexmk",
-        ["-pdf", "-interaction=nonstopmode", "-halt-on-error", opts.mainFile],
+        ["-pdf", "-interaction=nonstopmode", "-halt-on-error", safeMain],
         { cwd: opts.workspaceDir },
       );
       const timer = setTimeout(() => {
@@ -41,11 +43,11 @@ export async function compileLatex(opts: {
 
   const pdfBeside = path.join(
     opts.workspaceDir,
-    opts.mainFile.replace(/\.tex$/i, ".pdf"),
+    safeMain.replace(/\.tex$/i, ".pdf"),
   );
   const pdfBasename = path.join(
     opts.workspaceDir,
-    path.basename(opts.mainFile).replace(/\.tex$/i, ".pdf"),
+    path.basename(safeMain).replace(/\.tex$/i, ".pdf"),
   );
 
   let pdfPath: string | undefined;

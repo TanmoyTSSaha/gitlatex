@@ -4,7 +4,7 @@ import { Redis } from "ioredis";
 import { rm, readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { CompileJobDataSchema } from "@gitlatex/shared";
+import { assertSafeRelPath, CompileJobDataSchema } from "@gitlatex/shared";
 import { applyPatchFiles, cloneRepo } from "./clone.js";
 import { compileLatex } from "./compile.js";
 import { deleteObject, getObjectBuffer, putBytes } from "./r2.js";
@@ -78,6 +78,8 @@ new Worker(
   "compile",
   async (job) => {
     const data = JobSchema.parse(job.data);
+    // Defense in depth — web already validates; reject bad mainFile before clone
+    assertSafeRelPath(data.mainFile);
     const tmp = path.join(tmpRoot, data.jobId);
     const pdfKey = `outputs/${data.jobId}.pdf`;
     const logKey = `outputs/${data.jobId}.log`;
@@ -145,8 +147,11 @@ new Worker(
       return { ok: true };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Compile worker error";
-      // Avoid leaking tokens if somehow present
-      const scrubbed = message.replace(/gho_[A-Za-z0-9_]+/g, "[redacted]");
+      // Avoid leaking tokens if somehow present in stderr / git errors
+      const scrubbed = message.replace(
+        /\b(gho_|ghp_|ghu_|ghs_|ghr_|github_pat_)[A-Za-z0-9_]+/g,
+        "[redacted]",
+      );
       try {
         await putBytes(logKey, scrubbed, "text/plain; charset=utf-8");
       } catch {

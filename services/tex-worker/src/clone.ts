@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { resolveUnderRoot } from "@gitlatex/shared";
 
 function cleanGithubUrl(owner: string, repo: string): string {
   return `https://github.com/${owner}/${repo}.git`;
@@ -109,15 +110,12 @@ export async function applyPatchFiles(
   files: Record<string, string>,
 ): Promise<void> {
   for (const [rel, content] of Object.entries(files)) {
-    if (
-      rel.includes("..") ||
-      path.isAbsolute(rel) ||
-      rel.startsWith("/") ||
-      rel.startsWith("\\")
-    ) {
+    let dest: string;
+    try {
+      dest = resolveUnderRoot(workspaceDir, rel);
+    } catch {
       throw new Error(`Unsafe patch path: ${rel}`);
     }
-    const dest = path.join(workspaceDir, rel);
     await mkdir(path.dirname(dest), { recursive: true });
     await writeFile(dest, content, "utf8");
   }
