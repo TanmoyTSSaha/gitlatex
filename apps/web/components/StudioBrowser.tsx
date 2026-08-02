@@ -29,12 +29,47 @@ export function StudioBrowser(props: {
   const [mainFile, setMainFile] = useState<string | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [loadingTree, setLoadingTree] = useState(true);
   const [loadingFile, setLoadingFile] = useState(false);
   const fileContentsRef = useRef(fileContents);
   fileContentsRef.current = fileContents;
 
   const texOptions = useMemo(() => rootTexFiles(entries), [entries]);
+
+  // Register workspace metadata in Postgres (no disk clone). Non-blocking for editor.
+  useEffect(() => {
+    let cancelled = false;
+    setWorkspaceId(null);
+    setWorkspaceError(null);
+    (async () => {
+      try {
+        const res = await fetch("/api/workspaces", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ owner, repo, branch }),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          throw new Error(body?.error ?? `Workspace create failed (${res.status})`);
+        }
+        const data = (await res.json()) as { workspaceId: string };
+        if (!cancelled) setWorkspaceId(data.workspaceId);
+      } catch (err) {
+        if (!cancelled) {
+          setWorkspaceError(
+            err instanceof Error ? err.message : "Failed to create workspace",
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [owner, repo, branch]);
 
   useEffect(() => {
     let cancelled = false;
@@ -121,7 +156,10 @@ export function StudioBrowser(props: {
       : "";
 
   return (
-    <div className="flex h-dvh flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
+    <div
+      className="flex h-dvh flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50"
+      data-workspace-id={workspaceId ?? undefined}
+    >
       <header className="flex shrink-0 items-center justify-between gap-4 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">
@@ -160,6 +198,15 @@ export function StudioBrowser(props: {
           </Link>
         </div>
       </header>
+
+      {workspaceError && (
+        <div
+          className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100"
+          role="status"
+        >
+          Workspace unavailable (compile will need it later): {workspaceError}
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1">
         <aside className="w-60 shrink-0 overflow-auto border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">

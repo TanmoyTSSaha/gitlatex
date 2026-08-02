@@ -13,7 +13,8 @@ build/
 *.pem
 *.tsbuildinfo
 .vercel
-workspaces/
+# Local disk clones only (repo root) — not apps/web/app/api/workspaces
+/workspaces/
 tmp/
 coverage/
 .turbo/
