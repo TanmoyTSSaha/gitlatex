@@ -1,0 +1,16 @@
+node_modules/
+.next/
+dist/
+build/
+.env
+.env.local
+.env*.local
+*.log
+.DS_Store
+workspaces/
+tmp/
+coverage/
+.turbo/
+docker/tex-worker/cache/
+*.pdf
+!docs/**/*.pdf
