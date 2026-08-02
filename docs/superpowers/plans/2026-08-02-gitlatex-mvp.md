@@ -4,9 +4,9 @@
 
 **Goal:** Ship a web app where you sign in with GitHub, open a private/public repo with a VS Code-like file tree, edit LaTeX, manually compile via server TeX Live, preview PDF, and save via commit-to-branch or new-branch (+ optional PR).
 
-**Architecture:** Vercel-hosted Next.js App Router handles OAuth, GitHub API, editor UI, and compile job enqueue (serverless-compatible — no local disk workspaces). Dirty editor buffers are uploaded as a short-lived patch to Cloudflare R2; a BullMQ job is enqueued on Upstash Redis. An always-on TeX Live worker on Excloud clones the repo from GitHub, applies the R2 patch, runs `latexmk`, uploads PDF + log to R2, and deletes the patch. The web app streams PDFs through an authenticated proxy (never public R2 URLs). Workspace ownership and job metadata live in Neon Postgres. VS Code/Cursor extension and realtime collab are explicitly out of v1.
+**Architecture:** Vercel-hosted Next.js App Router handles OAuth, GitHub API, editor UI, and compile job enqueue (serverless-compatible — no local disk workspaces). Dirty editor buffers are uploaded as a short-lived patch to **Vercel Blob** (private); a BullMQ job is enqueued on Upstash Redis. A **pre-baked TeX Live worker VM on Excloud** is started on compile enqueue (if stopped) and stops after idle (default 10 min). The worker clones the repo from GitHub, applies the Blob patch, runs `latexmk`, uploads PDF + log to Blob, and deletes the patch. The web app streams PDFs through an authenticated proxy (never public Blob URLs). Workspace ownership and job metadata live in **Vercel Postgres**. VS Code/Cursor extension and realtime collab are explicitly out of v1.
 
-**Tech Stack:** Next.js 15 (App Router) + TypeScript on Vercel, NextAuth/Auth.js (GitHub OAuth), Monaco Editor, PDF.js (`react-pdf`), Upstash Redis + BullMQ, Cloudflare R2 (`@aws-sdk/client-s3`), Neon Postgres, TeX Live Docker worker on Excloud, Zod, pnpm.
+**Tech Stack:** Next.js (App Router) + TypeScript on Vercel, NextAuth/Auth.js (GitHub OAuth), Monaco Editor, PDF.js (`react-pdf`), Upstash Redis + BullMQ, Vercel Blob (`@vercel/blob`), Vercel Postgres (`pg`), TeX Live Docker worker on Excloud (on-demand start/stop), Zod, pnpm.
 
 **Product name / domain:** GitLaTeX · target domain `gitlatex.com` (WHOIS-confirmed available as of 2026-08-02).
 
@@ -17,11 +17,13 @@
 ## Architecture constraints (non-negotiable)
 
 1. **Web is serverless (Vercel).** Do not write compile workspaces or PDFs to the Vercel filesystem. Do not pass absolute host paths in job payloads.
-2. **Object store = Cloudflare R2 (private bucket).**
-   - `patches/{jobId}.json` — temporary dirty-file patch (delete after compile; lifecycle rule e.g. 1h abort).
+2. **Object store = Vercel Blob (private).**
+   - Store **pathname** in DB (`patches/{jobId}.json`, `outputs/{jobId}.pdf`) — not public URLs.
+   - PDF proxy streams via token auth (`BLOB_READ_WRITE_TOKEN` / SDK `get`); never expose public Blob URLs to the client.
+   - `patches/{jobId}.json` — temporary dirty-file patch (delete after compile).
    - `outputs/{jobId}.pdf` and `outputs/{jobId}.log` — compile artifacts.
-3. **TeX worker = always-on Excloud VM** (Docker). Pulls BullMQ jobs; ephemeral local disk only inside the job (`/tmp/compile/{jobId}`), wiped after upload.
-4. **Queue = Upstash Redis; DB = Neon Postgres.** Local `docker compose` may run Redis+Postgres for offline dev only; production uses managed services.
+3. **TeX worker = one pre-baked Excloud VM** (Docker, `restart: unless-stopped`). Starts on compile enqueue via Excloud REST; stops after idle (default 10 min) when the compile queue is empty. Ephemeral local disk only inside the job (`/tmp/compile/{jobId}`), wiped after upload.
+4. **Queue = Upstash Redis; DB = Vercel Postgres** (`DATABASE_URL`, `pg` driver). Local `docker compose` may run Redis+Postgres for offline dev only; production uses managed services.
 5. **GitHub access token stays server-side** (JWT cookie / `getToken` / `auth()` on server). Never put `accessToken` on the client session object returned by `/api/auth/session`.
 6. **AuthZ:** every workspace/compile/save/PDF route checks `session.userId === workspace.userId` (Postgres). UUID secrecy is not access control.
 7. **Studio URL:** `/{owner}/{repo}` from route group `app/(studio)/[owner]/[repo]/page.tsx`. RepoPicker must navigate there (not `/app/...`).
@@ -30,18 +32,20 @@
 ```text
 Browser → Vercel (Next.js)
             ├─ GitHub API (token server-only)
-            ├─ Neon (workspaces, jobs metadata)
+            ├─ Vercel Postgres (workspaces, jobs metadata)
             ├─ Upstash Redis (BullMQ)
-            └─ R2  patches/ + outputs/
+            ├─ Vercel Blob  patches/ + outputs/
+            └─ Excloud Compute API (start VM on enqueue)
 
-Excloud tex-worker
+Excloud tex-worker (start on enqueue → stop after idle)
   ← BullMQ job
-  → download patch from R2
+  → download patch from Blob
   → shallow clone repo@branch (GIT_ASKPASS; scrub remote)
   → apply patch → latexmk -pdf
-  → upload PDF+log to R2 → delete patch → wipe /tmp
+  → upload PDF+log to Blob → delete patch → wipe /tmp
+  → if queue empty for WORKER_IDLE_STOP_MS → stop VM
 
-Browser ← GET /api/compile/:jobId/pdf (authZ → stream from R2)
+Browser ← GET /api/compile/:jobId/pdf (authZ → stream from Blob)
 ```
 
 ---
@@ -62,7 +66,7 @@ gitlatex/
       api/workspaces/[id]/route.ts   # DELETE workspace
       api/compile/route.ts           # upload patch → enqueue
       api/compile/[jobId]/route.ts   # job status
-      api/compile/[jobId]/pdf/route.ts  # auth proxy stream from R2
+      api/compile/[jobId]/pdf/route.ts  # auth proxy stream from Blob
       api/save/route.ts              # commit / branch / PR via GitHub API
       (studio)/[owner]/[repo]/page.tsx   # URL: /{owner}/{repo}
     components/
@@ -77,7 +81,8 @@ gitlatex/
       github.ts
       github-write.ts
       db.ts
-      r2.ts
+      blob.ts
+      excloud.ts
       queue.ts
       workspace.ts
       compile-client.ts
@@ -88,10 +93,13 @@ gitlatex/
     src/index.test.ts
   services/tex-worker/
     Dockerfile
+    cloud-init.example.yaml
     package.json
     src/worker.ts
     src/compile.ts
-    src/r2.ts
+    src/blob.ts
+    src/idle-stop.ts
+    src/excloud.ts
     src/clone.ts
   docker-compose.yml                 # local Redis + Postgres only
   .env.example
@@ -214,27 +222,28 @@ AUTH_GITHUB_ID=
 AUTH_GITHUB_SECRET=
 GITHUB_OAUTH_SCOPES=repo,read:user,user:email
 DATABASE_URL=postgresql://gitlatex:gitlatex@localhost:5432/gitlatex
-# production: Neon connection string
+# production: Vercel Postgres connection string
 REDIS_URL=redis://localhost:6379
 # production: Upstash redis URL
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 
-# Cloudflare R2 (S3-compatible)
-R2_ACCOUNT_ID=
-R2_ACCESS_KEY_ID=
-R2_SECRET_ACCESS_KEY=
-R2_BUCKET=gitlatex
-R2_ENDPOINT=https://<accountid>.r2.cloudflarestorage.com
+# Vercel Blob (private)
+BLOB_READ_WRITE_TOKEN=
+# BLOB_STORE_ID=
+
+# Excloud Compute (start VM on compile enqueue)
+EXCLOUD_API_TOKEN=
+EXCLOUD_VM_ID=
+EXCLOUD_COMPUTE_BASE_URL=https://compute.excloud.in
 
 # services/tex-worker (Excloud)
 REDIS_URL=redis://localhost:6379
 DATABASE_URL=postgresql://gitlatex:gitlatex@localhost:5432/gitlatex
-R2_ACCOUNT_ID=
-R2_ACCESS_KEY_ID=
-R2_SECRET_ACCESS_KEY=
-R2_BUCKET=gitlatex
-R2_ENDPOINT=https://<accountid>.r2.cloudflarestorage.com
-TEX_TIMEOUT_MS=120000
+BLOB_READ_WRITE_TOKEN=
+EXCLOUD_API_TOKEN=
+EXCLOUD_VM_ID=
+WORKER_IDLE_STOP_MS=600000
+COMPILE_TIMEOUT_MS=120000
 COMPILE_TMP_ROOT=/tmp/compile
 # GitHub token for clone is injected per-job by the web enqueue path
 # via a short-lived mechanism (see Task 7) — do not put user tokens in .env
@@ -243,7 +252,7 @@ COMPILE_TMP_ROOT=/tmp/compile
 - [ ] **Step 5: Add docker-compose for local Redis + Postgres only**
 
 ```yaml
-# docker-compose.yml — local offline dev only (prod = Upstash + Neon)
+# docker-compose.yml — local offline dev only (prod = Upstash + Vercel Postgres)
 services:
   redis:
     image: redis:7-alpine
@@ -632,18 +641,18 @@ git commit -m "feat: add Monaco editor studio layout"
 
 ---
 
-### Task 6: Workspace metadata (Postgres) + R2 client — no Vercel disk clone
+### Task 6: Workspace metadata (Postgres) + Blob client — no Vercel disk clone
 
 **Files:**
-- Create: `apps/web/lib/db.ts`, `apps/web/lib/r2.ts`, `apps/web/lib/workspace.ts`, `apps/web/app/api/workspaces/route.ts`, `apps/web/app/api/workspaces/[id]/route.ts`, SQL migration or drizzle/prisma schema
+- Create: `apps/web/lib/db.ts`, `apps/web/lib/blob.ts`, `apps/web/lib/workspace.ts`, `apps/web/app/api/workspaces/route.ts`, `apps/web/app/api/workspaces/[id]/route.ts`, SQL migration or drizzle/prisma schema
 - Test: `apps/web/lib/workspace.test.ts` (path allowlist + ownership helpers)
 
-**Behavior:** On studio open, insert a `workspaces` row `{ id, userId, owner, repo, branch, createdAt, lastActiveAt }`. **Do not** git-clone on Vercel. The Excloud worker clones at compile time. R2 holds patches + outputs only.
+**Behavior:** On studio open, insert a `workspaces` row `{ id, userId, owner, repo, branch, createdAt, lastActiveAt }`. **Do not** git-clone on Vercel. The Excloud worker clones at compile time. Vercel Blob holds patches + outputs only.
 
 - [ ] **Step 1: Schema + workspace helpers**
 
 ```sql
--- Neon / local Postgres
+-- Vercel Postgres / local Postgres
 CREATE TABLE workspaces (
   id UUID PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -709,7 +718,7 @@ export async function requireWorkspaceOwned(
 }
 ```
 
-R2 helper (`apps/web/lib/r2.ts`): S3 client pointed at `R2_ENDPOINT`, methods `putJson`, `getObjectStream`, `deleteObject`.
+Blob helper (`apps/web/lib/blob.ts`): `@vercel/blob` with private access; methods `putJson`, `getObjectBuffer`, `getObjectStream`, `deleteObject`. Store pathnames in DB.
 
 - [ ] **Step 2: API `POST /api/workspaces`**
 
@@ -717,29 +726,31 @@ Body: `{ owner, repo, branch }`. Auth required. Returns `{ workspaceId }`. No fi
 
 - [ ] **Step 3: API `DELETE /api/workspaces/:id`**
 
-Auth + ownership. Delete row (cascade jobs). Optionally best-effort delete related R2 keys. Idle TTL cleanup = Phase B / cron follow-up (document in README).
+Auth + ownership. Delete row (cascade jobs). Optionally best-effort delete related Blob keys. Idle TTL cleanup = Phase B / cron follow-up (document in README).
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add apps/web/lib/workspace.ts apps/web/lib/db.ts apps/web/lib/r2.ts apps/web/app/api/workspaces
-git commit -m "feat: Postgres workspaces and R2 client (no Vercel disk)"
+git add apps/web/lib/workspace.ts apps/web/lib/db.ts apps/web/lib/blob.ts apps/web/app/api/workspaces
+git commit -m "feat: Postgres workspaces and Blob client (no Vercel disk)"
 ```
 
 ---
 
-### Task 7: TeX Live worker on Excloud + compile queue + R2 artifacts
+### Task 7: TeX Live worker on Excloud + compile queue + Blob artifacts
 
 **Files:**
-- Create: `services/tex-worker/Dockerfile`, `services/tex-worker/package.json`, `services/tex-worker/src/compile.ts`, `services/tex-worker/src/worker.ts`, `services/tex-worker/src/r2.ts`, `services/tex-worker/src/clone.ts`, `apps/web/lib/queue.ts`, `apps/web/app/api/compile/route.ts`, `apps/web/app/api/compile/[jobId]/route.ts`, `apps/web/app/api/compile/[jobId]/pdf/route.ts`
+- Create: `services/tex-worker/Dockerfile`, `services/tex-worker/package.json`, `services/tex-worker/src/compile.ts`, `services/tex-worker/src/worker.ts`, `services/tex-worker/src/blob.ts`, `services/tex-worker/src/idle-stop.ts`, `services/tex-worker/src/clone.ts`, `apps/web/lib/queue.ts`, `apps/web/lib/excloud.ts`, `apps/web/app/api/compile/route.ts`, `apps/web/app/api/compile/[jobId]/route.ts`, `apps/web/app/api/compile/[jobId]/pdf/route.ts`
 
 **Compile flow:**
 
 1. Client `POST /api/compile` with `{ workspaceId, mainFile, files }`.
-2. Web: auth + `requireWorkspaceOwned` → validate paths → `jobId` → put `patches/{jobId}.json` to R2 → insert `compile_jobs` → enqueue BullMQ with `CompileJobData` (+ pass clone token to worker via secure channel — see below).
-3. Worker: download patch → shallow clone into `/tmp/compile/{jobId}` using askpass (never leave token in `.git/config`) → apply patch files → `latexmk -pdf -interaction=nonstopmode` → upload `outputs/{jobId}.pdf` + `.log` → delete patch → update job row → `rm -rf` tmp dir.
+2. Web: auth + `requireWorkspaceOwned` → validate paths → `jobId` → put `patches/{jobId}.json` to Blob → insert `compile_jobs` → enqueue BullMQ with `CompileJobData` (+ pass clone token to worker via secure channel — see below) → **best-effort `ensureWorkerRunning()`** (log errors; do not fail enqueue).
+3. Worker: download patch → shallow clone into `/tmp/compile/{jobId}` using askpass (never leave token in `.git/config`) → apply patch files → `latexmk -pdf -interaction=nonstopmode` → upload `outputs/{jobId}.pdf` + `.log` → delete patch → update job row → `rm -rf` tmp dir → if queue empty, arm idle timer → after `WORKER_IDLE_STOP_MS` stop Excloud VM.
 4. Client polls `GET /api/compile/:jobId` → `{ status, error? }`.
-5. Preview uses `GET /api/compile/:jobId/pdf` (authZ → stream from R2).
+5. Preview uses `GET /api/compile/:jobId/pdf` (authZ → stream from Blob).
+
+**Excloud REST (assumed; override via env):** `GET /compute/{id}`, `POST /compute/start` `{vm_id}`, `POST /compute/stop` `{vm_id}`. Auth: `Authorization: Bearer <token>`.
 
 **Clone token delivery (pick one; implement the first for MVP):**
 
@@ -810,7 +821,7 @@ RUN apt-get update && apt-get install -y curl ca-certificates git \
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
   && apt-get install -y nodejs
 COPY package.json ./
-# package.json must list: bullmq, ioredis, @aws-sdk/client-s3, zod, tsx (runtime)
+# package.json must list: bullmq, ioredis, @vercel/blob, zod, tsx (runtime)
 RUN npm install --omit=dev
 COPY src ./src
 CMD ["npx", "tsx", "src/worker.ts"]
@@ -818,7 +829,7 @@ CMD ["npx", "tsx", "src/worker.ts"]
 
 Prefer a lighter image later (`texlive/texlive:latest-small` + packages). For Jake/fontawesome resumes, full image is OK for dogfood.
 
-Worker `package.json` must include runtime deps: `bullmq`, `ioredis`, `@aws-sdk/client-s3`, `tsx` (or compile to JS in image build).
+Worker `package.json` must include runtime deps: `bullmq`, `ioredis`, `@vercel/blob`, `tsx` (or compile to JS in image build).
 
 - [ ] **Step 4: BullMQ worker**
 
@@ -1033,4 +1044,4 @@ git commit -m "chore: harden authZ/R2 paths and document Vercel+Excloud setup"
 
 **Placeholder scan:** none intentional.  
 **Type consistency:** `workspaceId`, `mainFile`, `SaveRequest`, `CompileJobData` match `@gitlatex/shared`.  
-**Deploy consistency:** Vercel (web) + Excloud (worker) + Cloudflare R2 + Upstash Redis + Neon Postgres.
+**Deploy consistency:** Vercel (web) + Excloud (worker, start/stop) + Vercel Blob + Upstash Redis + Vercel Postgres.

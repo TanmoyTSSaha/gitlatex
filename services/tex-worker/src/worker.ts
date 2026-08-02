@@ -7,7 +7,7 @@ import { z } from "zod";
 import { assertSafeRelPath, CompileJobDataSchema } from "@gitlatex/shared";
 import { applyPatchFiles, cloneRepo } from "./clone.js";
 import { compileLatex } from "./compile.js";
-import { deleteObject, getObjectBuffer, putBytes } from "./r2.js";
+import { deleteObject, getObjectBuffer, putBytes } from "./blob.js";
 
 const JobSchema = CompileJobDataSchema.extend({
   cloneToken: z.string().min(1).optional(),
@@ -34,7 +34,9 @@ const pool = new Pool({
   connectionString: databaseUrl,
   max: 3,
   ssl:
-    databaseUrl.includes("sslmode=require") || databaseUrl.includes("neon.tech")
+    databaseUrl.includes("sslmode=require") ||
+    databaseUrl.includes("neon.tech") ||
+    databaseUrl.includes("vercel-storage.com")
       ? { rejectUnauthorized: false }
       : undefined,
 });

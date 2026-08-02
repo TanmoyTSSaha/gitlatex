@@ -37,7 +37,7 @@ describe("validateCompilePaths", () => {
 });
 
 describe("buildCompileJobPayload", () => {
-  it("builds queue payload with R2 patch key and no host paths", () => {
+  it("builds queue payload with Blob patch pathname and no host paths", () => {
     const payload = buildCompileJobPayload({
       jobId: "job-abc",
       workspaceId: "ws-1",

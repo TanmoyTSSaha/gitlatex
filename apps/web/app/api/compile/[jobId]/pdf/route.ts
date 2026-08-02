@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { getObjectStream } from "@/lib/r2";
+import { getObjectStream } from "@/lib/blob";
 
 type RouteContext = {
   params: Promise<{ jobId: string }>;
@@ -48,13 +48,7 @@ export async function GET(_req: Request, context: RouteContext) {
       );
     }
 
-    const body = await getObjectStream(row.pdf_key);
-    // Convert AWS SDK stream to a Web ReadableStream for NextResponse
-    const webStream =
-      typeof (body as { transformToWebStream?: () => ReadableStream })
-        .transformToWebStream === "function"
-        ? (body as { transformToWebStream: () => ReadableStream }).transformToWebStream()
-        : (body as unknown as ReadableStream);
+    const webStream = await getObjectStream(row.pdf_key);
 
     return new NextResponse(webStream, {
       status: 200,

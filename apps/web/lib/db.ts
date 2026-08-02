@@ -10,13 +10,14 @@ function getPool(): Pool {
   if (!pool) {
     pool = new Pool({
       connectionString,
-      // Neon / serverless-friendly: short-lived connections
+      // Vercel Postgres (Neon-compatible) / serverless-friendly: short-lived connections
       max: 5,
       idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 10_000,
       ssl:
         connectionString.includes("sslmode=require") ||
-        connectionString.includes("neon.tech")
+        connectionString.includes("neon.tech") ||
+        connectionString.includes("vercel-storage.com")
           ? { rejectUnauthorized: false }
           : undefined,
     });

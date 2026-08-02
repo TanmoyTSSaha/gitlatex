@@ -7,7 +7,7 @@ import {
   validateCompilePaths,
 } from "@/lib/compile";
 import { query } from "@/lib/db";
-import { putJson } from "@/lib/r2";
+import { putJson } from "@/lib/blob";
 import { enqueueCompileJob } from "@/lib/queue";
 import { requireWorkspaceOwned, WorkspaceError } from "@/lib/workspace";
 

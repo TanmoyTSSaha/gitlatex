@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { getObjectBuffer } from "@/lib/r2";
+import { getObjectBuffer } from "@/lib/blob";
 
 type RouteContext = {
   params: Promise<{ jobId: string }>;
