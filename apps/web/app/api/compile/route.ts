@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
       parsed.data.files,
     );
 
-    const cloneToken = await getAccessToken(req);
+    const cloneToken = await getAccessToken();
     if (!cloneToken) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

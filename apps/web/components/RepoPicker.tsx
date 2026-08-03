@@ -47,10 +47,10 @@ export function RepoPicker() {
     <div className="flex w-full max-w-lg flex-col gap-4 text-left">
       <div className="flex flex-col gap-1">
         <h2 className="text-lg font-medium text-zinc-900 dark:text-zinc-50">
-          Your repositories
+          Import a project
         </h2>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Pick a repo to browse its files.
+          Choose a connected repository to open in GitLaTeX.
         </p>
       </div>
 
