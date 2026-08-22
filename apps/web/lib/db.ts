@@ -1,6 +1,8 @@
 import { Pool, type QueryResult, type QueryResultRow } from "pg";
+import { APP_SCHEMA_SQL } from "@/lib/schema";
 
 let pool: Pool | null = null;
+let schemaReady: Promise<void> | null = null;
 
 function getPool(): Pool {
   const connectionString =
@@ -28,9 +30,21 @@ function getPool(): Pool {
   return pool;
 }
 
+async function ensureSchema(db: Pool): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = db.query(APP_SCHEMA_SQL).then(() => undefined);
+    schemaReady.catch(() => {
+      schemaReady = null;
+    });
+  }
+  await schemaReady;
+}
+
 export async function query<T extends QueryResultRow = QueryResultRow>(
   text: string,
   params?: unknown[],
 ): Promise<QueryResult<T>> {
-  return getPool().query<T>(text, params);
+  const db = getPool();
+  await ensureSchema(db);
+  return db.query<T>(text, params);
 }
