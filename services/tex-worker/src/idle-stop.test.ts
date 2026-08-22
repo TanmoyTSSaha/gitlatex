@@ -1,6 +1,10 @@
 import { describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
-import { createIdleStopController } from "./idle-stop.ts";
+import {
+  canAutoStopVm,
+  createIdleStopController,
+  resolveIdleStopMs,
+} from "./idle-stop.ts";
 
 describe("createIdleStopController", () => {
   it("arms idle timer when queue is empty after settle", async () => {
@@ -101,5 +105,50 @@ describe("createIdleStopController", () => {
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(stopVm.mock.callCount(), 0);
     assert.equal(exitFn.mock.callCount(), 0);
+  });
+});
+
+describe("canAutoStopVm", () => {
+  it("is false without an Excloud token", () => {
+    const prevToken = process.env.EXCLOUD_API_TOKEN;
+    const prevKey = process.env.EXCLOUD_API_KEY;
+    delete process.env.EXCLOUD_API_TOKEN;
+    delete process.env.EXCLOUD_API_KEY;
+    try {
+      assert.equal(canAutoStopVm(), false);
+    } finally {
+      if (prevToken !== undefined) process.env.EXCLOUD_API_TOKEN = prevToken;
+      if (prevKey !== undefined) process.env.EXCLOUD_API_KEY = prevKey;
+    }
+  });
+
+  it("is true when a token is set (VM name has a default)", () => {
+    const prevToken = process.env.EXCLOUD_API_TOKEN;
+    const prevVmId = process.env.EXCLOUD_VM_ID;
+    process.env.EXCLOUD_API_TOKEN = "test-token";
+    delete process.env.EXCLOUD_VM_ID;
+    try {
+      assert.equal(canAutoStopVm(), true);
+    } finally {
+      if (prevToken !== undefined) process.env.EXCLOUD_API_TOKEN = prevToken;
+      else delete process.env.EXCLOUD_API_TOKEN;
+      if (prevVmId !== undefined) process.env.EXCLOUD_VM_ID = prevVmId;
+      else delete process.env.EXCLOUD_VM_ID;
+    }
+  });
+});
+
+describe("resolveIdleStopMs", () => {
+  it("defaults to 10 minutes", () => {
+    const prevIdle = process.env.WORKER_IDLE_STOP_MS;
+    const prevAlias = process.env.EXCLOUD_IDLE_STOP_MS;
+    delete process.env.WORKER_IDLE_STOP_MS;
+    delete process.env.EXCLOUD_IDLE_STOP_MS;
+    try {
+      assert.equal(resolveIdleStopMs(), 600_000);
+    } finally {
+      if (prevIdle !== undefined) process.env.WORKER_IDLE_STOP_MS = prevIdle;
+      if (prevAlias !== undefined) process.env.EXCLOUD_IDLE_STOP_MS = prevAlias;
+    }
   });
 });
