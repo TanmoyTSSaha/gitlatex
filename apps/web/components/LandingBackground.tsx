@@ -18,8 +18,7 @@ export function LandingBackground() {
   useEffect(() => {
     try {
       const canvas = document.createElement("canvas");
-      const gl =
-        canvas.getContext("webgl") ?? canvas.getContext("experimental-webgl");
+      const gl = canvas.getContext("webgl");
       if (!gl) setUseShader(false);
     } catch {
       setUseShader(false);

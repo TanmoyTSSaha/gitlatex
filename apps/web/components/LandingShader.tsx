@@ -120,9 +120,7 @@ export function LandingShader() {
     }
     syncSize();
 
-    const gl =
-      canvas.getContext("webgl") ??
-      canvas.getContext("experimental-webgl");
+    const gl = canvas.getContext("webgl");
     if (!gl) return;
 
     const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
