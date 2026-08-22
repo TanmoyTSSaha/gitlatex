@@ -1,6 +1,6 @@
 import { describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
-import { ensureWorkerRunning, buildCreatePayload, type VmStatus } from "./excloud.ts";
+import { ensureWorkerRunning, buildCreatePayload, resolveWorkerUserDataInput, type VmStatus } from "./excloud.ts";
 
 function status(state: VmStatus["state"], vmId = 42): VmStatus {
   return { vmId, state, rawState: state.toUpperCase() };
@@ -187,5 +187,62 @@ describe("buildCreatePayload", () => {
     assert.equal(payload.allocate_public_ipv4, true);
     assert.deepEqual(payload.root_volume, { zone_id: 1, size_gib: 40 });
     assert.equal(payload.user_data, "#!/bin/bash\ntrue\n");
+  });
+});
+
+describe("resolveWorkerUserDataInput git clone", () => {
+  function withCreateEnv(run: () => void): void {
+    const keys = [
+      "EXCLOUD_API_TOKEN",
+      "EXCLOUD_WORKER_GIT_URL",
+      "EXCLOUD_WORKER_GIT_REF",
+      "VERCEL_GIT_REPO_OWNER",
+      "VERCEL_GIT_REPO_SLUG",
+      "VERCEL_GIT_COMMIT_REF",
+      "REDIS_URL",
+      "DATABASE_URL",
+      "BLOB_READ_WRITE_TOKEN",
+    ] as const;
+    const prev: Record<string, string | undefined> = {};
+    for (const key of keys) prev[key] = process.env[key];
+    process.env.EXCLOUD_API_TOKEN = "test-token";
+    process.env.REDIS_URL = "redis://localhost";
+    process.env.DATABASE_URL = "postgresql://db";
+    process.env.BLOB_READ_WRITE_TOKEN = "blob";
+    delete process.env.EXCLOUD_WORKER_GIT_URL;
+    delete process.env.EXCLOUD_WORKER_GIT_REF;
+    delete process.env.VERCEL_GIT_REPO_OWNER;
+    delete process.env.VERCEL_GIT_REPO_SLUG;
+    delete process.env.VERCEL_GIT_COMMIT_REF;
+    try {
+      run();
+    } finally {
+      for (const key of keys) {
+        if (prev[key] !== undefined) process.env[key] = prev[key];
+        else delete process.env[key];
+      }
+    }
+  }
+
+  it("defaults to this GitHub repo on master", () => {
+    withCreateEnv(() => {
+      const input = resolveWorkerUserDataInput();
+      assert.equal(
+        input.gitUrl,
+        "https://github.com/TanmoyTSSaha/gitlatex.git",
+      );
+      assert.equal(input.gitRef, "master");
+    });
+  });
+
+  it("uses Vercel git metadata when present", () => {
+    withCreateEnv(() => {
+      process.env.VERCEL_GIT_REPO_OWNER = "acme";
+      process.env.VERCEL_GIT_REPO_SLUG = "gitlatex";
+      process.env.VERCEL_GIT_COMMIT_REF = "feat/worker";
+      const input = resolveWorkerUserDataInput();
+      assert.equal(input.gitUrl, "https://github.com/acme/gitlatex.git");
+      assert.equal(input.gitRef, "feat/worker");
+    });
   });
 });
