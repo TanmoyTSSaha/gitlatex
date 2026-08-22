@@ -114,7 +114,7 @@ if (idleStop) {
   }, 30_000);
 } else {
   console.log(
-    "[tex-worker] idle auto-stop disabled (missing EXCLOUD_VM_ID / token)",
+    "[tex-worker] idle auto-stop disabled (missing EXCLOUD_API_TOKEN)",
   );
 }
 

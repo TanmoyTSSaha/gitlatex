@@ -1,40 +1,55 @@
 #cloud-config
-# Example cloud-init for the GitLaTeX TeX worker VM on Excloud.
-# Bake this (or equivalent) into the VM so `exc compute start` → Docker starts → worker listens.
-#
-# Replace IMAGE and mount a secrets file or inject env via systemd EnvironmentFile.
+# First-boot GitLaTeX TeX worker. The web app sends an equivalent script as
+# user_data from apps/web/lib/worker-user-data.ts (secrets filled at create time).
+# Later VM start does not re-run this; systemd Restart=always brings the worker back.
 
 package_update: true
 packages:
-  - docker.io
-  - docker-compose-v2
+  - git
+  - curl
+  - ca-certificates
+  - texlive-full
+  - latexmk
 
 runcmd:
-  - systemctl enable --now docker
+  - curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  - apt-get install -y --no-install-recommends nodejs
   - mkdir -p /opt/gitlatex
+  - git clone --depth 1 --branch "${EXCLOUD_WORKER_GIT_REF}" "${EXCLOUD_WORKER_GIT_URL}" /opt/gitlatex/repo
   - |
-    cat >/opt/gitlatex/docker-compose.yml <<'EOF'
-    services:
-      tex-worker:
-        image: ghcr.io/YOUR_ORG/gitlatex-tex-worker:latest
-        restart: unless-stopped
-        env_file:
-          - /opt/gitlatex/worker.env
-        volumes:
-          - /tmp/compile:/tmp/compile
-    EOF
+    cd /opt/gitlatex/repo/services/tex-worker
+    node -e "const fs=require('fs'); const p=require('./package.json'); p.dependencies['@gitlatex/shared']='file:../../packages/shared'; fs.writeFileSync('package.json', JSON.stringify(p,null,2));"
+    npm install --omit=dev
   - |
     cat >/opt/gitlatex/worker.env <<'EOF'
     REDIS_URL=
     DATABASE_URL=
     BLOB_READ_WRITE_TOKEN=
     EXCLOUD_API_TOKEN=
-    EXCLOUD_VM_ID=
+    EXCLOUD_VM_NAME=gitlatex-compilation-vm
     WORKER_IDLE_STOP_MS=600000
     COMPILE_TIMEOUT_MS=120000
     COMPILE_TMP_ROOT=/tmp/compile
     EOF
-  - docker compose -f /opt/gitlatex/docker-compose.yml pull || true
-  - docker compose -f /opt/gitlatex/docker-compose.yml up -d
+  - |
+    cat >/etc/systemd/system/gitlatex-tex-worker.service <<'UNIT'
+    [Unit]
+    Description=GitLaTeX TeX worker
+    After=network-online.target
+    Wants=network-online.target
+
+    [Service]
+    Type=simple
+    WorkingDirectory=/opt/gitlatex/repo/services/tex-worker
+    EnvironmentFile=/opt/gitlatex/worker.env
+    ExecStart=/usr/bin/npx tsx src/worker.ts
+    Restart=always
+    RestartSec=5
+
+    [Install]
+    WantedBy=multi-user.target
+    UNIT
+  - systemctl daemon-reload
+  - systemctl enable --now gitlatex-tex-worker.service
 
 final_message: "GitLaTeX tex-worker cloud-init finished"
