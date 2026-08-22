@@ -31,6 +31,9 @@ export const DEFAULT_SUBNET_ID = 1041;
 export const DEFAULT_IMAGE_ID = 10;
 export const DEFAULT_INSTANCE_TYPE = "m1a.large";
 export const DEFAULT_DISK_GIB = 40;
+export const DEFAULT_WORKER_GIT_URL =
+  "https://github.com/TanmoyTSSaha/gitlatex.git";
+export const DEFAULT_WORKER_GIT_REF = "master";
 
 export type VmState =
   | "running"
@@ -268,6 +271,25 @@ function requireCreateEnv(name: string): string {
   return value;
 }
 
+export function resolveWorkerGitUrl(): string {
+  const explicit = process.env.EXCLOUD_WORKER_GIT_URL?.trim();
+  if (explicit) return explicit;
+  const owner = process.env.VERCEL_GIT_REPO_OWNER?.trim();
+  const slug = process.env.VERCEL_GIT_REPO_SLUG?.trim();
+  if (owner && slug) {
+    return `https://github.com/${owner}/${slug}.git`;
+  }
+  return DEFAULT_WORKER_GIT_URL;
+}
+
+export function resolveWorkerGitRef(): string {
+  return (
+    process.env.EXCLOUD_WORKER_GIT_REF?.trim() ||
+    process.env.VERCEL_GIT_COMMIT_REF?.trim() ||
+    DEFAULT_WORKER_GIT_REF
+  );
+}
+
 export function buildCreatePayload(userData: string): Record<string, unknown> {
   const zoneId = envInt("EXCLOUD_ZONE_ID", DEFAULT_ZONE_ID);
   const payload: Record<string, unknown> = {
@@ -302,8 +324,8 @@ export function resolveWorkerUserDataInput(): Parameters<
     throw new Error("DATABASE_URL (or POSTGRES_URL) is not set");
   }
   return {
-    gitUrl: requireCreateEnv("EXCLOUD_WORKER_GIT_URL"),
-    gitRef: requireCreateEnv("EXCLOUD_WORKER_GIT_REF"),
+    gitUrl: resolveWorkerGitUrl(),
+    gitRef: resolveWorkerGitRef(),
     gitToken: process.env.EXCLOUD_WORKER_GIT_TOKEN?.trim() || undefined,
     redisUrl: requireCreateEnv("REDIS_URL"),
     databaseUrl,
