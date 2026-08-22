@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export { assertSafeRelPath, resolveUnderRoot } from "./paths";
+export { buildPgPoolConfig, type PgPoolConfig } from "./pg-pool";
 
 export const CompileRequestSchema = z.object({
   workspaceId: z.string().min(1),

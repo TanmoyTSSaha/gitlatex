@@ -4,7 +4,11 @@ import { Redis } from "ioredis";
 import { rm, readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { assertSafeRelPath, CompileJobDataSchema } from "@gitlatex/shared";
+import {
+  assertSafeRelPath,
+  buildPgPoolConfig,
+  CompileJobDataSchema,
+} from "@gitlatex/shared";
 import { applyPatchFiles, cloneRepo } from "./clone.js";
 import { compileLatex } from "./compile.js";
 import { deleteObject, getObjectBuffer, putBytes } from "./blob.js";
@@ -37,14 +41,8 @@ const tmpRoot = process.env.COMPILE_TMP_ROOT || "/tmp/compile";
 const compileTimeoutMs = Number(process.env.COMPILE_TIMEOUT_MS || 120_000);
 
 const pool = new Pool({
-  connectionString: databaseUrl,
+  ...buildPgPoolConfig(databaseUrl),
   max: 3,
-  ssl:
-    databaseUrl.includes("sslmode=require") ||
-    databaseUrl.includes("neon.tech") ||
-    databaseUrl.includes("vercel-storage.com")
-      ? { rejectUnauthorized: false }
-      : undefined,
 });
 
 async function updateJob(
