@@ -16,7 +16,9 @@ export type WorkerUserDataInput = {
 };
 
 function envFileLine(key: string, value: string): string {
-  return `${key}=${value.replace(/\r?\n/g, "")}`;
+  const cleaned = value.replace(/\r?\n/g, "");
+  const escaped = cleaned.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return `${key}="${escaped}"`;
 }
 
 function cloneUrl(gitUrl: string, gitToken?: string): string {
@@ -52,8 +54,6 @@ apt-get install -y --no-install-recommends git curl ca-certificates
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt-get install -y --no-install-recommends nodejs
 
-apt-get install -y --no-install-recommends texlive-full latexmk
-
 mkdir -p /opt/gitlatex
 if [ ! -d /opt/gitlatex/repo/.git ]; then
   git clone --depth 1 --branch ${JSON.stringify(input.gitRef)} ${JSON.stringify(repoUrl)} /opt/gitlatex/repo
@@ -88,5 +88,8 @@ UNIT
 
 systemctl daemon-reload
 systemctl enable --now gitlatex-tex-worker.service
+
+# TeX Live is large; do it after the worker is already listening on Redis.
+nohup apt-get install -y --no-install-recommends texlive-full latexmk >/var/log/gitlatex-texlive.log 2>&1 &
 `;
 }

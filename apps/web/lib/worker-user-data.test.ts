@@ -26,11 +26,20 @@ describe("buildWorkerUserData", () => {
     assert.match(script, /git clone/);
     assert.match(script, /github.com\/example\/gitlatex.git/);
     assert.match(script, /--branch "master"/);
-    assert.match(script, /EXCLOUD_VM_NAME=gitlatex-compilation-vm/);
-    assert.match(script, /REDIS_URL=rediss:\/\/redis.example\/0/);
+    assert.match(script, /EXCLOUD_VM_NAME="gitlatex-compilation-vm"/);
+    assert.match(script, /REDIS_URL="rediss:\/\/redis.example\/0"/);
     assert.match(script, /gitlatex-tex-worker.service/);
     assert.match(script, /systemctl enable --now gitlatex-tex-worker/);
     assert.match(script, /file:\.\.\/\.\.\/packages\/shared/);
+  });
+
+  it("starts the systemd worker before apt texlive-full", () => {
+    const workerAt = script.indexOf(
+      "systemctl enable --now gitlatex-tex-worker",
+    );
+    const texAt = script.lastIndexOf("texlive-full");
+    assert.ok(workerAt >= 0, "worker unit must be enabled");
+    assert.ok(texAt > workerAt, "TeX install must run after the worker is up");
   });
 
   it("embeds a git token in the clone URL when provided", () => {

@@ -5,6 +5,15 @@ export const COMPILE_POLL_TIMEOUT_MS = 15 * 60 * 1000;
 export const COMPILE_POLL_TIMEOUT_MESSAGE =
   "Compile worker did not pick up the job. The TeX VM may still be installing; try again in a few minutes.";
 
+export const QUEUED_COMPILE_HINT =
+  "Waiting for the TeX worker. The Excloud VM can show RUNNING while cloud-init still installs Node/TeX; the PDF appears only after the worker picks up the job.";
+
+export function compileStatusHint(status: string | undefined): string | undefined {
+  if (status === "queued") return QUEUED_COMPILE_HINT;
+  if (status === "active") return "Worker is running latexmk…";
+  return undefined;
+}
+
 /** Delay before poll `attempt` (0-based). 3s, 6s, 12s, then 15s cap. */
 export function nextCompilePollDelayMs(attempt: number): number {
   const n = Math.max(0, attempt);

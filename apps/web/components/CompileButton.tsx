@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   COMPILE_POLL_TIMEOUT_MESSAGE,
   COMPILE_POLL_TIMEOUT_MS,
+  compileStatusHint,
   isAbortError,
   nextCompilePollDelayMs,
   sleep,
@@ -13,6 +14,7 @@ type CompileStatus = {
   status?: string;
   error?: string;
   log?: string;
+  hint?: string;
 };
 
 export function CompileButton(props: {
@@ -24,6 +26,7 @@ export function CompileButton(props: {
   onFailed: (error: string, log?: string) => void;
 }) {
   const [compiling, setCompiling] = useState(false);
+  const [hint, setHint] = useState<string | undefined>();
   const runIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -40,6 +43,7 @@ export function CompileButton(props: {
     const abort = new AbortController();
     abortRef.current = abort;
     setCompiling(true);
+    setHint(undefined);
     try {
       const res = await fetch("/api/compile", {
         method: "POST",
@@ -54,10 +58,12 @@ export function CompileButton(props: {
       const body = (await res.json().catch(() => null)) as {
         jobId?: string;
         error?: string;
+        workerMessage?: string;
       } | null;
       if (!res.ok || !body?.jobId) {
         throw new Error(body?.error ?? `Compile failed (${res.status})`);
       }
+      if (body.workerMessage) setHint(body.workerMessage);
 
       const jobId = body.jobId;
       const startedAt = Date.now();
@@ -79,6 +85,8 @@ export function CompileButton(props: {
             status?.error ?? `Status failed (${statusRes.status})`,
           );
         }
+        const nextHint = status?.hint ?? compileStatusHint(status?.status);
+        if (nextHint) setHint(nextHint);
         if (status?.status === "completed") {
           props.onCompleted(jobId);
           return;
@@ -102,8 +110,9 @@ export function CompileButton(props: {
       onClick={handleClick}
       disabled={props.disabled || compiling}
       className="rounded border border-zinc-300 bg-white px-3 py-1 text-xs font-medium text-zinc-900 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+      title={hint}
     >
-      {compiling ? "Compiling…" : "Compile"}
+      {compiling ? (hint ? "Waiting…" : "Compiling…") : "Compile"}
     </button>
   );
 }

@@ -1,15 +1,14 @@
 #cloud-config
-# First-boot GitLaTeX TeX worker. The web app sends an equivalent script as
+# First-boot GitLaTeX TeX worker. The web app sends an equivalent bash script as
 # user_data from apps/web/lib/worker-user-data.ts (secrets filled at create time).
-# Later VM start does not re-run this; systemd Restart=always brings the worker back.
+# Worker systemd unit is started BEFORE texlive-full so Redis jobs are consumed
+# while TeX is still installing. Later VM start does not re-run this.
 
 package_update: true
 packages:
   - git
   - curl
   - ca-certificates
-  - texlive-full
-  - latexmk
 
 runcmd:
   - curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
@@ -51,5 +50,6 @@ runcmd:
     UNIT
   - systemctl daemon-reload
   - systemctl enable --now gitlatex-tex-worker.service
+  - nohup apt-get install -y --no-install-recommends texlive-full latexmk >/var/log/gitlatex-texlive.log 2>&1 &
 
 final_message: "GitLaTeX tex-worker cloud-init finished"

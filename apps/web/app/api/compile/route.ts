@@ -75,14 +75,17 @@ export async function POST(req: NextRequest) {
 
     await enqueueCompileJob(jobData);
 
-    await ensureWorkerRunning();
+    const worker = await ensureWorkerRunning();
 
     await query(
       `UPDATE workspaces SET last_active_at = now() WHERE id = $1`,
       [workspace.id],
     );
 
-    return NextResponse.json({ jobId });
+    return NextResponse.json({
+      jobId,
+      workerMessage: worker.message,
+    });
   } catch (err) {
     if (err instanceof WorkspaceError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

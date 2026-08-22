@@ -4,6 +4,8 @@ import {
   COMPILE_POLL_INITIAL_MS,
   COMPILE_POLL_MAX_MS,
   COMPILE_POLL_TIMEOUT_MS,
+  QUEUED_COMPILE_HINT,
+  compileStatusHint,
   nextCompilePollDelayMs,
 } from "./compile-poll.ts";
 
@@ -23,5 +25,13 @@ describe("nextCompilePollDelayMs", () => {
     }
     assert.ok(COMPILE_POLL_INITIAL_MS > 1_000);
     assert.ok(COMPILE_POLL_TIMEOUT_MS >= 15 * 60 * 1000);
+  });
+});
+
+describe("compileStatusHint", () => {
+  it("explains queued jobs wait on the worker, not the VM RUNNING flag", () => {
+    assert.equal(compileStatusHint("queued"), QUEUED_COMPILE_HINT);
+    assert.match(compileStatusHint("active") ?? "", /latexmk/i);
+    assert.equal(compileStatusHint("completed"), undefined);
   });
 });

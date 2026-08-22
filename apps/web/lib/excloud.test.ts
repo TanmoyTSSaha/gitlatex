@@ -71,6 +71,7 @@ describe("ensureWorkerRunning", () => {
       assert.equal(result.skipped, false);
       assert.equal(result.started, false);
       assert.equal(result.state, "running");
+      assert.match(result.message, /TeX Live|cloud-init|worker/i);
       assert.equal(start.mock.callCount(), 0);
       assert.equal(createVm.mock.callCount(), 0);
     });

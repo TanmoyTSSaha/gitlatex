@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { compileStatusHint } from "@/lib/compile-poll";
 import { query } from "@/lib/db";
 import { getObjectBuffer } from "@/lib/blob";
 
@@ -58,10 +59,12 @@ export async function GET(_req: Request, context: RouteContext) {
       }
     }
 
+    const hint = compileStatusHint(row.status);
     return NextResponse.json({
       status: row.status,
       ...(row.error ? { error: row.error } : {}),
       ...(log !== undefined ? { log } : {}),
+      ...(hint ? { hint } : {}),
       ...(row.pdf_key && row.status === "completed" ? { hasPdf: true } : {}),
     });
   } catch (err) {
