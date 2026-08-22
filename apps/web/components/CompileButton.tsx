@@ -1,8 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
-
-const POLL_MS = 1000;
+import { useEffect, useRef, useState } from "react";
+import {
+  COMPILE_POLL_TIMEOUT_MESSAGE,
+  COMPILE_POLL_TIMEOUT_MS,
+  isAbortError,
+  nextCompilePollDelayMs,
+  sleep,
+} from "@/lib/compile-poll";
 
 type CompileStatus = {
   status?: string;
@@ -20,9 +25,20 @@ export function CompileButton(props: {
 }) {
   const [compiling, setCompiling] = useState(false);
   const runIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      runIdRef.current += 1;
+      abortRef.current?.abort();
+    };
+  }, []);
 
   async function handleClick() {
     const runId = ++runIdRef.current;
+    abortRef.current?.abort();
+    const abort = new AbortController();
+    abortRef.current = abort;
     setCompiling(true);
     try {
       const res = await fetch("/api/compile", {
@@ -33,6 +49,7 @@ export function CompileButton(props: {
           mainFile: props.mainFile,
           files: props.files,
         }),
+        signal: abort.signal,
       });
       const body = (await res.json().catch(() => null)) as {
         jobId?: string;
@@ -43,13 +60,18 @@ export function CompileButton(props: {
       }
 
       const jobId = body.jobId;
-      for (;;) {
+      const startedAt = Date.now();
+      for (let attempt = 0; ; attempt++) {
         if (runId !== runIdRef.current) return;
-        await new Promise((r) => setTimeout(r, POLL_MS));
+        if (Date.now() - startedAt > COMPILE_POLL_TIMEOUT_MS) {
+          throw new Error(COMPILE_POLL_TIMEOUT_MESSAGE);
+        }
+        await sleep(nextCompilePollDelayMs(attempt), abort.signal);
         if (runId !== runIdRef.current) return;
 
         const statusRes = await fetch(
           `/api/compile/${encodeURIComponent(jobId)}`,
+          { signal: abort.signal },
         );
         const status = (await statusRes.json().catch(() => null)) as CompileStatus | null;
         if (!statusRes.ok) {
@@ -67,7 +89,7 @@ export function CompileButton(props: {
         }
       }
     } catch (err) {
-      if (runId !== runIdRef.current) return;
+      if (runId !== runIdRef.current || isAbortError(err)) return;
       props.onFailed(err instanceof Error ? err.message : "Compile failed");
     } finally {
       if (runId === runIdRef.current) setCompiling(false);
