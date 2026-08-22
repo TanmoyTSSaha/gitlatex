@@ -3,9 +3,12 @@ import { Pool, type QueryResult, type QueryResultRow } from "pg";
 let pool: Pool | null = null;
 
 function getPool(): Pool {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString =
+    process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
   if (!connectionString) {
-    throw new Error("DATABASE_URL is not set");
+    throw new Error(
+      "DATABASE_URL is not set. Add DATABASE_URL or POSTGRES_URL to apps/web/.env.local (copy POSTGRES_URL from Vercel Storage quickstart, or run `docker compose up -d` for local Postgres).",
+    );
   }
   if (!pool) {
     pool = new Pool({

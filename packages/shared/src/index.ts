@@ -54,3 +54,17 @@ export const CompileJobDataSchema = z.object({
 });
 
 export type CompileJobData = z.infer<typeof CompileJobDataSchema>;
+
+export const UserSettingsSchema = z.object({
+  editorFontSize: z.number().int().min(10).max(24).default(14),
+  editorWordWrap: z.boolean().default(true),
+  editorMinimap: z.boolean().default(false),
+  compileEngine: z.enum(["pdflatex", "xelatex", "lualatex"]).default("pdflatex"),
+  compileAutoOnSave: z.boolean().default(false),
+  defaultSaveMode: SaveModeSchema.default("current_branch"),
+  defaultOpenPr: z.boolean().default(false),
+});
+
+export type UserSettings = z.infer<typeof UserSettingsSchema>;
+
+export const UserSettingsPatchSchema = UserSettingsSchema.partial();

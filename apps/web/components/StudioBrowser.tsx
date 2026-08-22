@@ -1,25 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
-import Link from "next/link";
-import { CompileButton } from "@/components/CompileButton";
-import { EditorPane } from "@/components/EditorPane";
-import { FileTree, type FileTreeEntry } from "@/components/FileTree";
+import type { UserSettings } from "@gitlatex/shared";
 import { SaveDialog, type SaveSuccess } from "@/components/SaveDialog";
+import { type FileTreeEntry } from "@/components/FileTree";
+import { StudioShell } from "@/components/studio/StudioShell";
+import { StudioToolbar } from "@/components/studio/StudioToolbar";
+import { StudioSidebar } from "@/components/studio/StudioSidebar";
+import { StudioEditorPanel } from "@/components/studio/StudioEditorPanel";
+import { StudioPreviewPanel } from "@/components/studio/StudioPreviewPanel";
 
-const PdfPreview = dynamic(
-  () =>
-    import("@/components/PdfPreview").then((m) => m.PdfPreview),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex flex-1 items-center justify-center p-4 text-xs text-zinc-400 dark:text-zinc-500">
-        Loading preview…
-      </div>
-    ),
-  },
-);
 function rootTexFiles(entries: FileTreeEntry[]): string[] {
   return entries
     .filter(
@@ -36,8 +26,9 @@ export function StudioBrowser(props: {
   owner: string;
   repo: string;
   branch: string;
+  settings: UserSettings;
 }) {
-  const { owner, repo, branch } = props;
+  const { owner, repo, branch, settings } = props;
   const [entries, setEntries] = useState<FileTreeEntry[]>([]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [fileContents, setFileContents] = useState<Record<string, string>>({});
@@ -69,7 +60,6 @@ export function StudioBrowser(props: {
 
   const texOptions = useMemo(() => rootTexFiles(entries), [entries]);
 
-  // Register workspace metadata in Postgres (no disk clone). Non-blocking for editor.
   useEffect(() => {
     let cancelled = false;
     setWorkspaceId(null);
@@ -186,181 +176,91 @@ export function StudioBrowser(props: {
       ? fileContents[selectedPath]!
       : "";
 
-  return (
-    <div
-      className="flex h-dvh flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50"
-      data-workspace-id={workspaceId ?? undefined}
-    >
-      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium">
-            {owner}/{repo}
-          </p>
-          <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
-            branch {branch}
-            {selectedPath ? ` · ${selectedPath}` : ""}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
-            <span>Main file</span>
-            <select
-              className="max-w-48 rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-              value={mainFile ?? ""}
-              onChange={(e) => setMainFile(e.target.value || null)}
-              disabled={texOptions.length === 0}
-            >
-              {texOptions.length === 0 ? (
-                <option value="">No root .tex</option>
-              ) : (
-                texOptions.map((path) => (
-                  <option key={path} value={path}>
-                    {path}
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
-          {workspaceId && mainFile ? (
-            <CompileButton
-              workspaceId={workspaceId}
-              mainFile={mainFile}
-              files={fileContents}
-              onCompleted={(jobId) => {
-                setPdfJobId(jobId);
-                setCompileLog(null);
-              }}
-              onFailed={(error, log) => {
-                setCompileLog(log?.trim() ? log : error);
-              }}
-            />
-          ) : (
-            <button
-              type="button"
-              disabled
-              className="rounded border border-zinc-300 bg-white px-3 py-1 text-xs font-medium text-zinc-900 opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-              title={
-                !workspaceId
-                  ? "Waiting for workspace…"
-                  : "Select a main .tex file"
-              }
-            >
-              Compile
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setSaveMessage(null);
-              setSaveOpen(true);
-            }}
-            disabled={!workspaceId || !hasDirtyFiles}
-            className="rounded border border-zinc-300 bg-white px-3 py-1 text-xs font-medium text-zinc-900 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-            title={
-              !workspaceId
-                ? "Waiting for workspace…"
-                : !hasDirtyFiles
-                  ? "Open or edit a file first"
-                  : "Save changes to GitHub"
-            }
-          >
-            Save
-          </button>
-          <Link
-            href="/"
-            className="text-sm text-zinc-600 underline-offset-2 hover:underline dark:text-zinc-400"
-          >
-            All repos
-          </Link>
-        </div>
-      </header>
-
+  const banners = (
+    <>
       {saveMessage && (
         <div
-          className="shrink-0 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-100"
+          className="shrink-0 border-b border-emerald-900/50 bg-emerald-950/40 px-4 py-2 text-xs text-emerald-200"
           role="status"
         >
           {saveMessage}
         </div>
       )}
-
       {workspaceError && (
         <div
-          className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100"
+          className="shrink-0 border-b border-amber-900/50 bg-amber-950/40 px-4 py-2 text-xs text-amber-200"
           role="status"
         >
           Workspace unavailable — compile disabled: {workspaceError}
         </div>
       )}
+    </>
+  );
 
-      {workspaceId && (
-        <SaveDialog
-          open={saveOpen}
-          workspaceId={workspaceId}
+  return (
+    <StudioShell
+      toolbar={
+        <StudioToolbar
+          owner={owner}
+          repo={repo}
           branch={branch}
-          files={dirtyFiles}
-          onClose={() => setSaveOpen(false)}
-          onSuccess={onSaveSuccess}
+          selectedPath={selectedPath}
+          mainFile={mainFile}
+          texOptions={texOptions}
+          workspaceId={workspaceId}
+          fileContents={fileContents}
+          hasDirtyFiles={hasDirtyFiles}
+          onMainFileChange={setMainFile}
+          onCompileCompleted={(jobId) => {
+            setPdfJobId(jobId);
+            setCompileLog(null);
+          }}
+          onCompileFailed={(error, log) => {
+            setCompileLog(log?.trim() ? log : error);
+          }}
+          onSaveClick={() => {
+            setSaveMessage(null);
+            setSaveOpen(true);
+          }}
         />
-      )}
-
-      <div className="flex min-h-0 flex-1">
-        <aside className="w-60 shrink-0 overflow-auto border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-          {loadingTree && (
-            <p className="px-3 py-3 text-xs text-zinc-500">Loading tree…</p>
-          )}
-          {treeError && (
-            <p className="px-3 py-3 text-xs text-red-600 dark:text-red-400" role="alert">
-              {treeError}
-            </p>
-          )}
-          {!loadingTree && !treeError && (
-            <FileTree
-              entries={entries}
-              selectedPath={selectedPath}
-              onSelectFile={onSelectFile}
-            />
-          )}
-        </aside>
-
-        <main className="relative min-w-0 flex-1 overflow-hidden">
-          {loadingFile && (
-            <p className="absolute left-4 top-4 z-10 text-sm text-zinc-400">
-              Loading file…
-            </p>
-          )}
-          {fileError && (
-            <p
-              className="absolute left-4 top-4 z-10 text-sm text-red-600 dark:text-red-400"
-              role="alert"
-            >
-              {fileError}
-            </p>
-          )}
-          <EditorPane
-            path={selectedPath && !fileError ? selectedPath : null}
-            value={editorValue}
-            onChange={onChange}
+      }
+      banners={banners}
+      dialogs={
+        workspaceId ? (
+          <SaveDialog
+            open={saveOpen}
+            workspaceId={workspaceId}
+            branch={branch}
+            files={dirtyFiles}
+            defaultSaveMode={settings.defaultSaveMode}
+            defaultOpenPr={settings.defaultOpenPr}
+            onClose={() => setSaveOpen(false)}
+            onSuccess={onSaveSuccess}
           />
-        </main>
-
-        <aside className="flex w-72 shrink-0 flex-col border-l border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="border-b border-zinc-200 px-3 py-2 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-            PDF preview
-          </div>
-          <PdfPreview jobId={pdfJobId} />
-          {compileLog && (
-            <div className="max-h-48 shrink-0 overflow-auto border-t border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950">
-              <div className="sticky top-0 border-b border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-red-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-red-400">
-                Compile log
-              </div>
-              <pre className="whitespace-pre-wrap break-words px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-700 dark:text-zinc-300">
-                {compileLog}
-              </pre>
-            </div>
-          )}
-        </aside>
-      </div>
-    </div>
+        ) : null
+      }
+      sidebar={
+        <StudioSidebar
+          loading={loadingTree}
+          error={treeError}
+          entries={entries}
+          selectedPath={selectedPath}
+          onSelectFile={onSelectFile}
+        />
+      }
+      editor={
+        <StudioEditorPanel
+          selectedPath={selectedPath}
+          value={editorValue}
+          loading={loadingFile}
+          error={fileError}
+          settings={settings}
+          onChange={onChange}
+        />
+      }
+      preview={
+        <StudioPreviewPanel jobId={pdfJobId} compileLog={compileLog} />
+      }
+    />
   );
 }

@@ -24,19 +24,52 @@ export type WorkspaceRow = {
   last_active_at: Date;
 };
 
-export async function createWorkspace(input: {
+export async function upsertWorkspace(input: {
   userId: string;
   owner: string;
   repo: string;
   branch: string;
 }): Promise<{ workspaceId: string }> {
   const workspaceId = randomUUID();
-  await query(
+  const result = await query<{ id: string }>(
     `INSERT INTO workspaces (id, user_id, owner, repo, branch)
-     VALUES ($1, $2, $3, $4, $5)`,
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (user_id, owner, repo, branch)
+     DO UPDATE SET last_active_at = now()
+     RETURNING id`,
     [workspaceId, input.userId, input.owner, input.repo, input.branch],
   );
-  return { workspaceId };
+  const row = result.rows[0];
+  if (!row) {
+    throw new Error("Failed to upsert workspace");
+  }
+  return { workspaceId: row.id };
+}
+
+/** @deprecated Use upsertWorkspace */
+export async function createWorkspace(input: {
+  userId: string;
+  owner: string;
+  repo: string;
+  branch: string;
+}): Promise<{ workspaceId: string }> {
+  return upsertWorkspace(input);
+}
+
+export async function listWorkspaces(
+  userId: string,
+  options?: { limit?: number },
+): Promise<WorkspaceRow[]> {
+  const limit = options?.limit ?? 50;
+  const result = await query<WorkspaceRow>(
+    `SELECT id, user_id, owner, repo, branch, created_at, last_active_at
+     FROM workspaces
+     WHERE user_id = $1
+     ORDER BY last_active_at DESC
+     LIMIT $2`,
+    [userId, limit],
+  );
+  return result.rows;
 }
 
 export async function requireWorkspaceOwned(

@@ -6,10 +6,13 @@ export function EditorPane(props: {
   path: string | null;
   value: string;
   onChange: (value: string) => void;
+  fontSize?: number;
+  wordWrap?: boolean;
+  minimap?: boolean;
 }) {
   if (!props.path) {
     return (
-      <div className="p-4 text-sm text-zinc-500 dark:text-zinc-400">
+      <div className="flex h-full items-center justify-center p-4 text-sm text-zinc-500">
         Select a file to edit
       </div>
     );
@@ -23,7 +26,11 @@ export function EditorPane(props: {
       theme="vs-dark"
       value={props.value}
       onChange={(v) => props.onChange(v ?? "")}
-      options={{ fontSize: 14, minimap: { enabled: false }, wordWrap: "on" }}
+      options={{
+        fontSize: props.fontSize ?? 14,
+        minimap: { enabled: props.minimap ?? false },
+        wordWrap: props.wordWrap ? "on" : "off",
+      }}
     />
   );
 }

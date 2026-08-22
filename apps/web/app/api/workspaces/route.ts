@@ -1,6 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { createWorkspace } from "@/lib/workspace";
+import { listWorkspaces, upsertWorkspace } from "@/lib/workspace";
+
+export async function GET() {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const workspaces = await listWorkspaces(userId);
+    return NextResponse.json({ workspaces });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to list workspaces";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
 
 export async function POST(req: NextRequest) {
   const session = await auth();
@@ -37,7 +54,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { workspaceId } = await createWorkspace({
+    const { workspaceId } = await upsertWorkspace({
       userId,
       owner: owner.trim(),
       repo: repo.trim(),

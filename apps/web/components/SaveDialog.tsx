@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
+import type { UserSettings } from "@gitlatex/shared";
 
 export type SaveMode = "current_branch" | "new_branch";
 
@@ -15,14 +16,20 @@ export function SaveDialog(props: {
   workspaceId: string;
   branch: string;
   files: Record<string, string>;
+  defaultSaveMode?: UserSettings["defaultSaveMode"];
+  defaultOpenPr?: boolean;
   onClose: () => void;
   onSuccess: (result: SaveSuccess) => void;
 }) {
   const titleId = useId();
   const [commitMessage, setCommitMessage] = useState("");
-  const [mode, setMode] = useState<SaveMode>("current_branch");
+  const [mode, setMode] = useState<SaveMode>(
+    props.defaultSaveMode ?? "current_branch",
+  );
   const [newBranchName, setNewBranchName] = useState("");
-  const [openPullRequest, setOpenPullRequest] = useState(false);
+  const [openPullRequest, setOpenPullRequest] = useState(
+    props.defaultOpenPr ?? false,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<SaveSuccess | null>(null);
@@ -90,7 +97,7 @@ export function SaveDialog(props: {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       role="presentation"
       onClick={handleClose}
     >
@@ -98,13 +105,13 @@ export function SaveDialog(props: {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-md rounded-lg border border-zinc-200 bg-white p-4 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+        className="w-full max-w-md rounded-lg border border-zinc-800 bg-zinc-950 p-4 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id={titleId} className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+        <h2 id={titleId} className="text-sm font-semibold text-zinc-50">
           Save changes
         </h2>
-        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="mt-1 text-xs text-zinc-500">
           {fileCount === 0
             ? "No edited files to save yet."
             : `${fileCount} file${fileCount === 1 ? "" : "s"} · base ${props.branch}`}
@@ -112,7 +119,7 @@ export function SaveDialog(props: {
 
         {success ? (
           <div className="mt-4 space-y-3" role="status">
-            <p className="text-sm text-emerald-700 dark:text-emerald-400">
+            <p className="text-sm text-emerald-400">
               Saved to <span className="font-medium">{success.branch}</span>
               {" · "}
               <span className="font-mono text-xs">{success.commitSha.slice(0, 7)}</span>
@@ -123,7 +130,7 @@ export function SaveDialog(props: {
                   href={success.pullRequestUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-sky-700 underline underline-offset-2 dark:text-sky-400"
+                  className="text-zinc-300 underline underline-offset-2 hover:text-zinc-50"
                 >
                   Open pull request
                 </a>
@@ -133,7 +140,7 @@ export function SaveDialog(props: {
               <button
                 type="button"
                 onClick={handleClose}
-                className="rounded border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                className="rounded-full border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-500"
               >
                 Close
               </button>
@@ -142,7 +149,7 @@ export function SaveDialog(props: {
         ) : (
           <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <span className="text-xs font-medium text-zinc-400">
                 Commit message
               </span>
               <input
@@ -151,17 +158,17 @@ export function SaveDialog(props: {
                 maxLength={500}
                 value={commitMessage}
                 onChange={(e) => setCommitMessage(e.target.value)}
-                className="w-full rounded border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                placeholder="Update resume"
+                className="w-full rounded-md border border-zinc-800 bg-black px-2 py-1.5 text-sm text-zinc-100"
+                placeholder="Update document"
                 autoFocus
               />
             </label>
 
             <fieldset className="space-y-2">
-              <legend className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <legend className="text-xs font-medium text-zinc-400">
                 Destination
               </legend>
-              <label className="flex items-center gap-2 text-sm text-zinc-800 dark:text-zinc-200">
+              <label className="flex items-center gap-2 text-sm text-zinc-300">
                 <input
                   type="radio"
                   name="save-mode"
@@ -173,7 +180,7 @@ export function SaveDialog(props: {
                 />
                 Commit to current branch ({props.branch})
               </label>
-              <label className="flex items-center gap-2 text-sm text-zinc-800 dark:text-zinc-200">
+              <label className="flex items-center gap-2 text-sm text-zinc-300">
                 <input
                   type="radio"
                   name="save-mode"
@@ -185,9 +192,9 @@ export function SaveDialog(props: {
             </fieldset>
 
             {mode === "new_branch" && (
-              <div className="space-y-3 rounded border border-zinc-200 p-3 dark:border-zinc-700">
+              <div className="space-y-3 rounded-md border border-zinc-800 p-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  <span className="text-xs font-medium text-zinc-400">
                     Branch name
                   </span>
                   <input
@@ -195,11 +202,11 @@ export function SaveDialog(props: {
                     required
                     value={newBranchName}
                     onChange={(e) => setNewBranchName(e.target.value)}
-                    className="w-full rounded border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                    placeholder="feat/resume-tweaks"
+                    className="w-full rounded-md border border-zinc-800 bg-black px-2 py-1.5 text-sm text-zinc-100"
+                    placeholder="feat/document-tweaks"
                   />
                 </label>
-                <label className="flex items-center gap-2 text-sm text-zinc-800 dark:text-zinc-200">
+                <label className="flex items-center gap-2 text-sm text-zinc-300">
                   <input
                     type="checkbox"
                     checked={openPullRequest}
@@ -211,7 +218,7 @@ export function SaveDialog(props: {
             )}
 
             {error && (
-              <p className="text-xs text-red-600 dark:text-red-400" role="alert">
+              <p className="text-xs text-red-400" role="alert">
                 {error}
               </p>
             )}
@@ -221,14 +228,14 @@ export function SaveDialog(props: {
                 type="button"
                 onClick={handleClose}
                 disabled={saving}
-                className="rounded border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                className="rounded-full border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-zinc-500 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!canSubmit}
-                className="rounded border border-zinc-300 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+                className="rounded-full bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? "Saving…" : "Confirm"}
               </button>

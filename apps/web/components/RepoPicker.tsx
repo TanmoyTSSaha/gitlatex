@@ -3,8 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { GhRepo } from "@/lib/github";
+import { Input } from "@/components/ui/Input";
+import { Badge } from "@/components/ui/Badge";
+import { cn } from "@/lib/cn";
 
-export function RepoPicker() {
+export function RepoPicker(props: { className?: string }) {
   const router = useRouter();
   const [repos, setRepos] = useState<GhRepo[]>([]);
   const [query, setQuery] = useState("");
@@ -44,60 +47,54 @@ export function RepoPicker() {
   }, [repos, query]);
 
   return (
-    <div className="flex w-full max-w-lg flex-col gap-4 text-left">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-medium text-zinc-900 dark:text-zinc-50">
-          Import a project
-        </h2>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Choose a connected repository to open in GitLaTeX.
-        </p>
-      </div>
-
-      <input
+    <div className={cn("flex w-full flex-col gap-4", props.className)}>
+      <Input
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Filter repositories…"
-        className="h-10 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-900 outline-none ring-zinc-400 focus:ring-2 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
         aria-label="Filter repositories"
       />
 
       {loading && (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">Loading…</p>
+        <p className="text-sm text-zinc-500">Loading repositories…</p>
       )}
       {error && (
-        <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+        <p className="text-sm text-red-400" role="alert">
           {error}
         </p>
       )}
 
       {!loading && !error && (
-        <ul className="max-h-80 overflow-auto rounded-md border border-zinc-200 dark:border-zinc-800">
+        <ul className="max-h-[32rem] overflow-auto rounded-lg border border-zinc-800">
           {filtered.length === 0 ? (
-            <li className="px-3 py-4 text-sm text-zinc-500 dark:text-zinc-400">
+            <li className="px-4 py-6 text-center text-sm text-zinc-500">
               No repositories match.
             </li>
           ) : (
             filtered.map((repo) => {
               const [owner, name] = repo.full_name.split("/");
               return (
-                <li key={repo.id} className="border-b border-zinc-100 last:border-b-0 dark:border-zinc-800">
+                <li
+                  key={repo.id}
+                  className="border-b border-zinc-800 last:border-b-0"
+                >
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-zinc-900"
                     onClick={() =>
                       router.push(
                         `/${owner}/${name}?branch=${encodeURIComponent(repo.default_branch)}`,
                       )
                     }
                   >
-                    <span className="font-medium text-zinc-900 dark:text-zinc-50">
+                    <span className="font-medium text-zinc-50">
                       {repo.full_name}
                     </span>
-                    <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
-                      {repo.private ? "private" : "public"} · {repo.default_branch}
-                    </span>
+                    <Badge>
+                      {repo.private ? "private" : "public"} ·{" "}
+                      {repo.default_branch}
+                    </Badge>
                   </button>
                 </li>
               );

@@ -4,6 +4,8 @@ import {
   CompileRequestSchema,
   SaveRequestSchema,
   CompileJobDataSchema,
+  UserSettingsPatchSchema,
+  UserSettingsSchema,
 } from "./index.js";
 
 describe("CompileRequestSchema", () => {
@@ -87,5 +89,21 @@ describe("CompileJobDataSchema", () => {
       cloneToken: "gho_xxx",
     });
     assert.equal(parsed.cloneToken, "gho_xxx");
+  });
+});
+
+describe("UserSettingsSchema", () => {
+  it("applies defaults", () => {
+    const parsed = UserSettingsSchema.parse({});
+    assert.equal(parsed.editorFontSize, 14);
+    assert.equal(parsed.editorWordWrap, true);
+    assert.equal(parsed.defaultSaveMode, "current_branch");
+  });
+});
+
+describe("UserSettingsPatchSchema", () => {
+  it("accepts partial updates", () => {
+    const parsed = UserSettingsPatchSchema.parse({ editorFontSize: 16 });
+    assert.equal(parsed.editorFontSize, 16);
   });
 });
