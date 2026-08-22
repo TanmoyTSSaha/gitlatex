@@ -1,7 +1,7 @@
 /**
  * Idle auto-stop for the Excloud TeX worker VM.
  * After the compile queue stays empty for WORKER_IDLE_STOP_MS (default 10m),
- * call Excloud stop and exit. Skipped when EXCLOUD_VM_ID / token missing (local).
+ * call Excloud stop and exit. Skipped when the Excloud token is missing (local).
  */
 
 export type IdleStopDeps = {
@@ -119,5 +119,5 @@ export function resolveIdleStopMs(): number {
 
 export function canAutoStopVm(): boolean {
   const token = process.env.EXCLOUD_API_TOKEN || process.env.EXCLOUD_API_KEY;
-  return Boolean(token && process.env.EXCLOUD_VM_ID);
+  return Boolean(token);
 }

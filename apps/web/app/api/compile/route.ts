@@ -12,6 +12,9 @@ import { ensureWorkerRunning } from "@/lib/excloud";
 import { enqueueCompileJob } from "@/lib/queue";
 import { requireWorkspaceOwned, WorkspaceError } from "@/lib/workspace";
 
+/** List + start/create the Excloud VM; Hobby default is too short. */
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   const session = await auth();
   const userId = session?.user?.id;
@@ -72,14 +75,7 @@ export async function POST(req: NextRequest) {
 
     await enqueueCompileJob(jobData);
 
-    try {
-      await ensureWorkerRunning();
-    } catch (err) {
-      console.error(
-        "[compile] ensureWorkerRunning failed (job remains queued):",
-        err instanceof Error ? err.message : err,
-      );
-    }
+    await ensureWorkerRunning();
 
     await query(
       `UPDATE workspaces SET last_active_at = now() WHERE id = $1`,
