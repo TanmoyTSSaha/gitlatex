@@ -7,13 +7,11 @@ import {
   Decoration,
   EditorView,
   ViewPlugin,
-  highlightActiveLine,
-  highlightActiveLineGutter,
   keymap,
-  lineNumbers,
   type ViewUpdate,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { basicSetup } from "codemirror";
+import { indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -84,11 +82,10 @@ export function CodeEditor(props: {
       state: EditorState.create({
         doc: value,
         extensions: [
-          lineNumbers(),
-          highlightActiveLine(),
-          highlightActiveLineGutter(),
-          history(),
-          keymap.of([...defaultKeymap, ...historyKeymap]),
+          // Line numbers, history, find/replace, folding, brackets, multiple cursors.
+          basicSetup,
+          // Escape then Tab still moves focus out of the editor.
+          keymap.of([indentWithTab]),
           wordWrap ? EditorView.lineWrapping : [],
           EditorView.theme({}, { dark: true }),
           EditorView.contentAttributes.of({ "aria-label": `Editing ${path}` }),

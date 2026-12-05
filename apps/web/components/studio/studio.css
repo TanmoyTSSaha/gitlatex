@@ -124,3 +124,6 @@
   .wo-app[data-pane="editor"] .wo-main,
   .wo-app[data-pane="preview"] .wo-preview { display: flex; }
 }
+
+/* The cursor already shows focus in the editor. */
+.studio .cm-content:focus-visible { outline: none; }
