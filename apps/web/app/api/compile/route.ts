@@ -93,6 +93,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       jobId,
       workerMessage: worker.message,
+      worker: { state: worker.state, started: worker.started, created: worker.created },
     });
   } catch (err) {
     if (err instanceof WorkspaceError) {

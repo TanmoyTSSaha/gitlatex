@@ -47,3 +47,19 @@ export function isAbortError(err: unknown): boolean {
     (err instanceof Error && err.name === "AbortError")
   );
 }
+
+export type WorkerStart = { state: string; started: boolean; created?: boolean };
+
+/** What to tell the user right after a compile is queued. Times are typical, not measured. */
+export function compileStartMessage(worker?: WorkerStart): string {
+  if (worker?.created) {
+    return "Setting up a new compile server. TeX Live has to be installed, so the first PDF usually takes 10–20 minutes or more. You can keep editing; keep this tab open.";
+  }
+  if (worker?.state === "running" && !worker.started) {
+    return "Compile queued. The server is running, so the PDF is usually ready in under a minute. If the server was only just created, it may still be installing TeX (10–20 minutes).";
+  }
+  if (worker?.started) {
+    return "Waking the compile server. The PDF is usually ready in 1–3 minutes.";
+  }
+  return "Compile queued. Waiting for the compile server to get ready; this can take a few minutes.";
+}

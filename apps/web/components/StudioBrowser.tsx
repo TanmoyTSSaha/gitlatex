@@ -8,6 +8,8 @@ import { StudioShell, type Pane } from "@/components/studio/StudioShell";
 import { StudioSidebar } from "@/components/studio/StudioSidebar";
 import { StudioEditorPanel } from "@/components/studio/StudioEditorPanel";
 import { StudioPreviewPanel } from "@/components/studio/StudioPreviewPanel";
+import { Toast } from "@/components/studio/Toast";
+import type { ToastKind } from "@/components/CompileButton";
 import { linkTarget } from "@/lib/studio-files";
 
 function rootTexFiles(entries: FileTreeEntry[]): string[] {
@@ -45,7 +47,10 @@ export function StudioBrowser(props: {
   const [pdfJobId, setPdfJobId] = useState<string | null>(null);
   const [compileLog, setCompileLog] = useState<string | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string; kind: ToastKind } | null>(null);
+  const notify = useCallback((message: string, kind: ToastKind = "info") => {
+    setToast((prev) => ({ id: (prev?.id ?? 0) + 1, message, kind }));
+  }, []);
   const fileContentsRef = useRef(fileContents);
   fileContentsRef.current = fileContents;
 
@@ -71,12 +76,13 @@ export function StudioBrowser(props: {
       });
     }
     const short = result.commitSha.slice(0, 7);
-    setSaveMessage(
+    notify(
       result.pullRequestUrl
         ? `Saved ${short} on ${result.branch} — PR opened`
         : `Saved ${short} on ${result.branch}`,
+      "success",
     );
-  }, [branch]);
+  }, [branch, notify]);
 
   const texOptions = useMemo(() => rootTexFiles(entries), [entries]);
 
@@ -206,14 +212,6 @@ export function StudioBrowser(props: {
 
   const banners = (
     <>
-      {saveMessage && (
-        <div
-          className="shrink-0 border-b border-emerald-900/50 bg-emerald-950/40 px-4 py-2 text-xs text-emerald-200"
-          role="status"
-        >
-          {saveMessage}
-        </div>
-      )}
       {workspaceError && (
         <div
           className="shrink-0 border-b border-amber-900/50 bg-amber-950/40 px-4 py-2 text-xs text-amber-200"
@@ -231,7 +229,9 @@ export function StudioBrowser(props: {
       onPane={setPane}
       banners={banners}
       dialogs={
-        workspaceId ? (
+        <>
+        {toast && <Toast key={toast.id} {...toast} onClose={() => setToast(null)} />}
+        {workspaceId ? (
           <SaveDialog
             open={saveOpen}
             workspaceId={workspaceId}
@@ -245,7 +245,8 @@ export function StudioBrowser(props: {
             onClose={() => setSaveOpen(false)}
             onSuccess={onSaveSuccess}
           />
-        ) : null
+        ) : null}
+        </>
       }
       sidebar={
         <StudioSidebar
@@ -270,8 +271,9 @@ export function StudioBrowser(props: {
           onCompileFailed={(error, log) => {
             setCompileLog(log?.trim() ? log : error);
           }}
+          onNotify={notify}
           onSaveClick={() => {
-            setSaveMessage(null);
+            setToast(null);
             setSaveOpen(true);
           }}
         />

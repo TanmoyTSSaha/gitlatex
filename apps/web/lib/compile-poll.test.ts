@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  compileStartMessage,
   COMPILE_POLL_INITIAL_MS,
   COMPILE_POLL_MAX_MS,
   COMPILE_POLL_TIMEOUT_MS,
@@ -33,5 +34,14 @@ describe("compileStatusHint", () => {
     assert.equal(compileStatusHint("queued"), QUEUED_COMPILE_HINT);
     assert.match(compileStatusHint("active") ?? "", /latexmk/i);
     assert.equal(compileStatusHint("completed"), undefined);
+  });
+});
+
+describe("compileStartMessage", () => {
+  it("gives a different wait for a new, a stopped and a running server", () => {
+    assert.match(compileStartMessage({ state: "pending", started: true, created: true }), /10–20 minutes/);
+    assert.match(compileStartMessage({ state: "starting", started: true }), /1–3 minutes/);
+    assert.match(compileStartMessage({ state: "running", started: false }), /under a minute/);
+    assert.match(compileStartMessage(undefined), /few minutes/);
   });
 });

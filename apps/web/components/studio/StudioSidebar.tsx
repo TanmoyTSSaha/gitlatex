@@ -1,4 +1,4 @@
-import { CompileButton } from "@/components/CompileButton";
+import { CompileButton, type ToastKind } from "@/components/CompileButton";
 import { FileTree, type FileTreeEntry } from "@/components/FileTree";
 
 export function StudioSidebar(props: {
@@ -19,6 +19,7 @@ export function StudioSidebar(props: {
   onCompileCompleted: (jobId: string) => void;
   onCompileFailed: (error: string, log?: string) => void;
   onSaveClick: () => void;
+  onNotify: (message: string, kind?: ToastKind) => void;
 }) {
   return (
     <>
@@ -53,6 +54,7 @@ export function StudioSidebar(props: {
               files={props.fileContents}
               onCompleted={props.onCompileCompleted}
               onFailed={props.onCompileFailed}
+              onNotify={props.onNotify}
             />
           ) : (
             <button

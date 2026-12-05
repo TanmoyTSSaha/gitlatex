@@ -127,3 +127,24 @@
 
 /* The cursor already shows focus in the editor. */
 .studio .cm-content:focus-visible { outline: none; }
+
+.studio .wo-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  max-width: min(380px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid #27272a;
+  border-left: 3px solid #71717a;
+  border-radius: 8px;
+  background: #111113;
+  color: #e4e4e7;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.studio .wo-toast[data-kind="success"] { border-left-color: #34d399; }
+.studio .wo-toast[data-kind="error"] { border-left-color: #f87171; }
