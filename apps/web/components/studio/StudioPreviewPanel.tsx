@@ -1,41 +1,37 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { MarkdownPreview } from "./MarkdownPreview";
 
 const PdfPreview = dynamic(
   () => import("@/components/PdfPreview").then((m) => m.PdfPreview),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex flex-1 items-center justify-center p-4 text-xs text-zinc-500">
-        Loading preview…
-      </div>
-    ),
+    loading: () => <p className="wo-note">Loading preview…</p>,
   },
 );
 
 export function StudioPreviewPanel(props: {
+  /** Set while a Markdown file is open: shown instead of the PDF. */
+  markdown: string | undefined;
+  onLink: (link: string, wiki: boolean) => void;
   jobId: string | null;
   compileLog: string | null;
 }) {
+  const showMarkdown = props.markdown !== undefined;
   return (
-    <aside className="studio-panel flex min-w-0 flex-col lg:w-[40%] lg:max-w-xl lg:shrink-0">
-      <div className="border-b px-3 py-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
-        PDF preview
-      </div>
-      <div className="min-h-0 flex-1">
+    <>
+      {showMarkdown && <MarkdownPreview source={props.markdown!} onLink={props.onLink} />}
+      {/* Hidden rather than unmounted, so the PDF isn't fetched again. */}
+      <div className={showMarkdown ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
         <PdfPreview jobId={props.jobId} />
       </div>
       {props.compileLog && (
-        <div className="max-h-48 shrink-0 overflow-auto border-t border-zinc-800 bg-zinc-950">
-          <div className="sticky top-0 border-b border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-red-400">
-            Compile log
-          </div>
-          <pre className="whitespace-pre-wrap break-words px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-400">
-            {props.compileLog}
-          </pre>
+        <div className="wo-log">
+          <h3>Compile log</h3>
+          <pre>{props.compileLog}</pre>
         </div>
       )}
-    </aside>
+    </>
   );
 }

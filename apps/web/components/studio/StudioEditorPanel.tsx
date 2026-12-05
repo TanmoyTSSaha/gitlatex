@@ -1,42 +1,83 @@
+import { useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import type { UserSettings } from "@gitlatex/shared";
-import { EditorPane } from "@/components/EditorPane";
+
+const CodeEditor = dynamic(() => import("./CodeEditor").then((m) => m.CodeEditor), {
+  ssr: false,
+  loading: () => <p className="wo-empty">Loading editor…</p>,
+});
 
 export function StudioEditorPanel(props: {
+  tabs: string[];
   selectedPath: string | null;
-  value: string;
-  loading: boolean;
+  /** undefined until the file's content has arrived. */
+  value: string | undefined;
   error: string | null;
   settings: UserSettings;
-  onChange: (value: string) => void;
+  onSelect: (path: string) => void;
+  onClose: (path: string) => void;
+  onChange: (path: string, value: string) => void;
 }) {
+  const { selectedPath, value } = props;
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    tabsRef.current
+      ?.querySelector(".is-active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selectedPath]);
+
   return (
-    <main className="studio-panel relative min-w-0 flex-1 overflow-hidden border-r">
-      <div className="border-b px-3 py-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
-        Editor
+    <>
+      <div
+        ref={tabsRef}
+        className="wo-tabs"
+        role="tablist"
+        aria-label="Open files"
+        onWheel={(e) => {
+          e.currentTarget.scrollLeft += e.deltaY;
+        }}
+      >
+        {props.tabs.map((path) => {
+          const name = path.split("/").pop();
+          const active = path === selectedPath;
+          return (
+            <div key={path} className={`wo-tab${active ? " is-active" : ""}`}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active}
+                title={path}
+                onClick={() => props.onSelect(path)}
+              >
+                {name}
+              </button>
+              <button type="button" aria-label={`Close ${name}`} onClick={() => props.onClose(path)}>
+                ×
+              </button>
+            </div>
+          );
+        })}
       </div>
-      <div className="relative h-[calc(100%-2.25rem)]">
-        {props.loading && (
-          <p className="absolute left-4 top-4 z-10 text-sm text-zinc-500">
-            Loading file…
-          </p>
-        )}
-        {props.error && (
-          <p
-            className="absolute left-4 top-4 z-10 text-sm text-red-400"
-            role="alert"
-          >
-            {props.error}
-          </p>
-        )}
-        <EditorPane
-          path={props.selectedPath && !props.error ? props.selectedPath : null}
-          value={props.value}
-          onChange={props.onChange}
+      {!selectedPath ? (
+        <p className="wo-empty">Select a file to edit</p>
+      ) : value !== undefined ? (
+        // Never show an editor before the content arrives: typing there would blank the file.
+        <CodeEditor
+          key={selectedPath}
+          path={selectedPath}
+          value={value}
+          onChange={(next) => props.onChange(selectedPath, next)}
           fontSize={props.settings.editorFontSize}
           wordWrap={props.settings.editorWordWrap}
-          minimap={props.settings.editorMinimap}
         />
-      </div>
-    </main>
+      ) : props.error ? (
+        <p className="wo-error" role="alert">
+          {props.error}
+        </p>
+      ) : (
+        <p className="wo-empty">Loading file…</p>
+      )}
+    </>
   );
 }

@@ -4,11 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UserSettings } from "@gitlatex/shared";
 import { SaveDialog, type SaveSuccess } from "@/components/SaveDialog";
 import { type FileTreeEntry } from "@/components/FileTree";
-import { StudioShell } from "@/components/studio/StudioShell";
-import { StudioToolbar } from "@/components/studio/StudioToolbar";
+import { StudioShell, type Pane } from "@/components/studio/StudioShell";
 import { StudioSidebar } from "@/components/studio/StudioSidebar";
 import { StudioEditorPanel } from "@/components/studio/StudioEditorPanel";
 import { StudioPreviewPanel } from "@/components/studio/StudioPreviewPanel";
+import { linkTarget } from "@/lib/studio-files";
 
 function rootTexFiles(entries: FileTreeEntry[]): string[] {
   return entries
@@ -31,6 +31,8 @@ export function StudioBrowser(props: {
   const { owner, repo, branch, settings } = props;
   const [entries, setEntries] = useState<FileTreeEntry[]>([]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [tabs, setTabs] = useState<string[]>([]);
+  const [pane, setPane] = useState<Pane>("editor");
   const [fileContents, setFileContents] = useState<Record<string, string>>({});
   const [mainFile, setMainFile] = useState<string | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
@@ -38,7 +40,6 @@ export function StudioBrowser(props: {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [loadingTree, setLoadingTree] = useState(true);
-  const [loadingFile, setLoadingFile] = useState(false);
   const [pdfJobId, setPdfJobId] = useState<string | null>(null);
   const [compileLog, setCompileLog] = useState<string | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -130,14 +131,12 @@ export function StudioBrowser(props: {
   const onSelectFile = useCallback(
     async (path: string) => {
       setSelectedPath(path);
+      setTabs((prev) => (prev.includes(path) ? prev : [...prev, path]));
+      setPane("editor");
       setFileError(null);
 
-      if (Object.prototype.hasOwnProperty.call(fileContentsRef.current, path)) {
-        setLoadingFile(false);
-        return;
-      }
+      if (Object.prototype.hasOwnProperty.call(fileContentsRef.current, path)) return;
 
-      setLoadingFile(true);
       try {
         const res = await fetch(
           `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/file?path=${encodeURIComponent(path)}&ref=${encodeURIComponent(branch)}`,
@@ -156,25 +155,34 @@ export function StudioBrowser(props: {
         );
       } catch (err) {
         setFileError(err instanceof Error ? err.message : "Failed to load file");
-      } finally {
-        setLoadingFile(false);
       }
     },
     [owner, repo, branch],
   );
 
-  const onChange = useCallback(
-    (value: string) => {
-      if (!selectedPath) return;
-      setFileContents((prev) => ({ ...prev, [selectedPath]: value }));
+  const onChange = useCallback((path: string, value: string) => {
+    setFileContents((prev) => ({ ...prev, [path]: value }));
+  }, []);
+
+  // Closing a tab keeps its content, so edits are still part of the next save.
+  const onCloseTab = useCallback(
+    (path: string) => {
+      const rest = tabs.filter((t) => t !== path);
+      setTabs(rest);
+      if (path !== selectedPath) return;
+      const next = rest[Math.min(tabs.indexOf(path), rest.length - 1)];
+      if (next) void onSelectFile(next);
+      else setSelectedPath(null);
     },
-    [selectedPath],
+    [tabs, selectedPath, onSelectFile],
   );
 
   const editorValue =
     selectedPath && Object.prototype.hasOwnProperty.call(fileContents, selectedPath)
-      ? fileContents[selectedPath]!
-      : "";
+      ? fileContents[selectedPath]
+      : undefined;
+  const markdown =
+    selectedPath && /\.(md|markdown)$/i.test(selectedPath) ? editorValue : undefined;
 
   const banners = (
     <>
@@ -199,12 +207,33 @@ export function StudioBrowser(props: {
 
   return (
     <StudioShell
-      toolbar={
-        <StudioToolbar
+      pane={pane}
+      onPane={setPane}
+      banners={banners}
+      dialogs={
+        workspaceId ? (
+          <SaveDialog
+            open={saveOpen}
+            workspaceId={workspaceId}
+            branch={branch}
+            files={dirtyFiles}
+            defaultSaveMode={settings.defaultSaveMode}
+            defaultOpenPr={settings.defaultOpenPr}
+            onClose={() => setSaveOpen(false)}
+            onSuccess={onSaveSuccess}
+          />
+        ) : null
+      }
+      sidebar={
+        <StudioSidebar
           owner={owner}
           repo={repo}
           branch={branch}
+          loading={loadingTree}
+          error={treeError}
+          entries={entries}
           selectedPath={selectedPath}
+          onSelectFile={onSelectFile}
           mainFile={mainFile}
           texOptions={texOptions}
           workspaceId={workspaceId}
@@ -224,42 +253,30 @@ export function StudioBrowser(props: {
           }}
         />
       }
-      banners={banners}
-      dialogs={
-        workspaceId ? (
-          <SaveDialog
-            open={saveOpen}
-            workspaceId={workspaceId}
-            branch={branch}
-            files={dirtyFiles}
-            defaultSaveMode={settings.defaultSaveMode}
-            defaultOpenPr={settings.defaultOpenPr}
-            onClose={() => setSaveOpen(false)}
-            onSuccess={onSaveSuccess}
-          />
-        ) : null
-      }
-      sidebar={
-        <StudioSidebar
-          loading={loadingTree}
-          error={treeError}
-          entries={entries}
-          selectedPath={selectedPath}
-          onSelectFile={onSelectFile}
-        />
-      }
       editor={
         <StudioEditorPanel
+          tabs={tabs}
           selectedPath={selectedPath}
           value={editorValue}
-          loading={loadingFile}
           error={fileError}
           settings={settings}
+          onSelect={onSelectFile}
+          onClose={onCloseTab}
           onChange={onChange}
         />
       }
+      previewTitle={markdown !== undefined ? "Preview" : "PDF preview"}
       preview={
-        <StudioPreviewPanel jobId={pdfJobId} compileLog={compileLog} />
+        <StudioPreviewPanel
+          markdown={markdown}
+          onLink={(link, wiki) => {
+            const files = entries.filter((e) => e.type === "blob").map((e) => e.path);
+            const target = linkTarget(link, selectedPath ?? "", files, wiki);
+            if (target) void onSelectFile(target);
+          }}
+          jobId={pdfJobId}
+          compileLog={compileLog}
+        />
       }
     />
   );

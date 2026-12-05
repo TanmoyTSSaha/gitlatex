@@ -7,7 +7,6 @@ import { Card, CardBody } from "@/components/ui/Card";
 export function EditorSection(props: { initialSettings: UserSettings }) {
   const [fontSize, setFontSize] = useState(props.initialSettings.editorFontSize);
   const [wordWrap, setWordWrap] = useState(props.initialSettings.editorWordWrap);
-  const [minimap, setMinimap] = useState(props.initialSettings.editorMinimap);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -40,7 +39,7 @@ export function EditorSection(props: { initialSettings: UserSettings }) {
         <div>
           <h2 className="text-lg font-medium text-zinc-50">Editor</h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Monaco editor preferences.
+            Editor preferences.
           </p>
         </div>
 
@@ -75,19 +74,6 @@ export function EditorSection(props: { initialSettings: UserSettings }) {
             }}
           />
           Word wrap
-        </label>
-
-        <label className="flex items-center gap-3 text-sm text-zinc-300">
-          <input
-            type="checkbox"
-            checked={minimap}
-            onChange={async (e) => {
-              const next = e.target.checked;
-              setMinimap(next);
-              await save({ editorMinimap: next });
-            }}
-          />
-          Show minimap
         </label>
 
         {saving && <p className="text-xs text-zinc-500">Saving…</p>}

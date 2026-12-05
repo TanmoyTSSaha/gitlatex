@@ -121,8 +121,3 @@ body {
     animation: none;
   }
 }
-
-.studio-panel {
-  background: var(--surface-raised);
-  border-color: var(--border);
-}

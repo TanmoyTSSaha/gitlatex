@@ -10,6 +10,19 @@ export function PdfPreview(props: { jobId: string | null }) {
   const [mounted, setMounted] = useState(false);
   const [numPages, setNumPages] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [width, setWidth] = useState(272);
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!box) return;
+    // Zero while hidden: keep the last width.
+    const observer = new ResizeObserver(([entry]) => {
+      const w = Math.floor(entry!.contentRect.width) - 24;
+      if (w > 0) setWidth(w);
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [box]);
 
   useEffect(() => {
     setMounted(true);
@@ -37,7 +50,7 @@ export function PdfPreview(props: { jobId: string | null }) {
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto bg-zinc-100 dark:bg-zinc-950">
+    <div ref={setBox} className="min-h-0 flex-1 overflow-auto bg-zinc-950 py-3">
       <Document
         file={`/api/compile/${encodeURIComponent(props.jobId)}/pdf`}
         loading={
@@ -59,7 +72,7 @@ export function PdfPreview(props: { jobId: string | null }) {
             <Page
               key={i + 1}
               pageNumber={i + 1}
-              width={272}
+              width={width}
               renderTextLayer={false}
               renderAnnotationLayer={false}
               className="mx-auto mb-2"

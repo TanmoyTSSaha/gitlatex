@@ -88,22 +88,20 @@ function TreeItem(props: {
   const { node, depth, selectedPath, onSelectFile } = props;
   const [open, setOpen] = useState(depth < 1);
 
+  const indent = { paddingLeft: `${depth * 12 + 10}px` };
+
   if (node.type === "blob") {
-    const selected = selectedPath === node.path;
     return (
       <button
         type="button"
-        className={`flex w-full items-center gap-1 truncate rounded-sm px-1 py-0.5 text-left text-xs ${
-          selected
-            ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-zinc-50"
-            : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-        }`}
-        style={{ paddingLeft: `${depth * 12 + 4}px` }}
+        className="wo-row"
+        aria-current={selectedPath === node.path}
+        style={indent}
         onClick={() => onSelectFile(node.path)}
         title={node.path}
       >
-        <span className="w-3 shrink-0" aria-hidden />
-        <span className="truncate">{node.name}</span>
+        <span className="wo-chevron" aria-hidden />
+        <span>{node.name}</span>
       </button>
     );
   }
@@ -112,16 +110,16 @@ function TreeItem(props: {
     <div>
       <button
         type="button"
-        className="flex w-full items-center gap-1 truncate rounded-sm px-1 py-0.5 text-left text-xs text-zinc-800 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-        style={{ paddingLeft: `${depth * 12 + 4}px` }}
+        className="wo-row"
+        style={indent}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         title={node.path}
       >
-        <span className="w-3 shrink-0 text-[10px] text-zinc-500" aria-hidden>
+        <span className="wo-chevron" aria-hidden>
           {open ? "▾" : "▸"}
         </span>
-        <span className="truncate font-medium">{node.name}</span>
+        <span>{node.name}</span>
       </button>
       {open &&
         node.children.map((child) => (
@@ -146,14 +144,14 @@ export function FileTree(props: {
 
   if (tree.length === 0) {
     return (
-      <p className="px-2 py-3 text-xs text-zinc-500 dark:text-zinc-400">
+      <p className="wo-note">
         No files in this tree.
       </p>
     );
   }
 
   return (
-    <nav className="overflow-auto py-1" aria-label="Repository file tree">
+    <nav aria-label="Repository file tree">
       {tree.map((node) => (
         <TreeItem
           key={node.path}
