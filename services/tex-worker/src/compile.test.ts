@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { compileLatex } from "./compile.js";
+import { compileLatex, latexmkInvocation } from "./compile.js";
 import { applyPatchFiles } from "./clone.js";
 
 describe("applyPatchFiles", () => {
@@ -36,6 +36,19 @@ describe("applyPatchFiles", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("latexmkInvocation", () => {
+  it("ignores rc files, options-like names and worker secrets", () => {
+    const { args, env } = latexmkInvocation("-e.tex", {
+      PATH: "/bin",
+      DATABASE_URL: "secret",
+      REDIS_URL: "secret",
+    });
+    assert.equal(args[0], "-norc");
+    assert.equal(args.at(-1), "./-e.tex");
+    assert.deepEqual(env, { PATH: "/bin" });
   });
 });
 

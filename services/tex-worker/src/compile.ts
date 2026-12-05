@@ -3,6 +3,19 @@ import { access } from "node:fs/promises";
 import path from "node:path";
 import { assertSafeRelPath, resolveUnderRoot } from "@gitlatex/shared";
 
+/**
+ * The repo being compiled is untrusted: -norc stops its latexmkrc (Perl) running,
+ * "./" stops a file name being read as an option, and no worker secrets are inherited.
+ * shortcut: same user as the worker, so this is not a sandbox; isolate before opening sign-ups.
+ */
+export function latexmkInvocation(mainFile: string, env: NodeJS.ProcessEnv = process.env) {
+  const keep = ["PATH", "HOME", "LANG", "TMPDIR"];
+  return {
+    args: ["-norc", "-pdf", "-interaction=nonstopmode", "-halt-on-error", `./${mainFile}`],
+    env: Object.fromEntries(keep.flatMap((k) => (env[k] ? [[k, env[k]]] : []))) as NodeJS.ProcessEnv,
+  };
+}
+
 export async function compileLatex(opts: {
   workspaceDir: string;
   mainFile: string;
@@ -16,11 +29,8 @@ export async function compileLatex(opts: {
   let code: number;
   try {
     code = await new Promise<number>((resolve, reject) => {
-      const child = spawn(
-        "latexmk",
-        ["-pdf", "-interaction=nonstopmode", "-halt-on-error", safeMain],
-        { cwd: opts.workspaceDir },
-      );
+      const { args, env } = latexmkInvocation(safeMain);
+      const child = spawn("latexmk", args, { cwd: opts.workspaceDir, env });
       const timer = setTimeout(() => {
         child.kill("SIGKILL");
         reject(new Error("compile timeout"));
