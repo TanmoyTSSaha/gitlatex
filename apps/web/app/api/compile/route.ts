@@ -64,8 +64,13 @@ export async function POST(req: NextRequest) {
       cloneToken,
     });
 
+    // One line per step, so a timeout shows which call never returned.
+    const step = (name: string) => console.log(`[compile ${jobId}] ${name}`);
+
+    step("storing patch");
     await putJson(jobData.patchKey, { files });
 
+    step("recording job");
     await query(
       `INSERT INTO compile_jobs
         (id, workspace_id, user_id, status, main_file, patch_key)
@@ -73,9 +78,12 @@ export async function POST(req: NextRequest) {
       [jobId, workspace.id, userId, mainFile, jobData.patchKey],
     );
 
+    step("queueing");
     await enqueueCompileJob(jobData);
 
+    step("waking worker");
     const worker = await ensureWorkerRunning();
+    step(worker.message);
 
     await query(
       `UPDATE workspaces SET last_active_at = now() WHERE id = $1`,
@@ -95,6 +103,7 @@ export async function POST(req: NextRequest) {
     }
     const message =
       err instanceof Error ? err.message : "Failed to enqueue compile";
+    console.error("[compile] failed:", message);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

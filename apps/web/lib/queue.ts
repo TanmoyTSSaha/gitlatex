@@ -13,9 +13,13 @@ function getRedisConnection(): Redis {
     if (!url) {
       throw new Error("REDIS_URL is not set");
     }
+    // Producer only: fail instead of waiting until the function times out.
     connection = new Redis(url, {
-      maxRetriesPerRequest: null,
+      maxRetriesPerRequest: 1,
+      connectTimeout: 10_000,
+      commandTimeout: 10_000,
     });
+    connection.on("error", (err) => console.error("[queue] redis:", err.message));
   }
   return connection;
 }

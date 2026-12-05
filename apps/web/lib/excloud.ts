@@ -132,6 +132,7 @@ async function excloudFetch(
 ): Promise<Response> {
   const url = `${getBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
   return fetch(url, {
+    signal: AbortSignal.timeout(15_000),
     ...init,
     headers: {
       ...authHeaders(),
