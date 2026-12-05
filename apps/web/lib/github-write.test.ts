@@ -316,3 +316,39 @@ describe("commitViaGithubApi", () => {
     );
   });
 });
+
+describe("commitViaGithubApi conflict check", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it("refuses to overwrite a file that changed since it was read, writing nothing", async () => {
+    const writes: string[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (init?.method) writes.push(url);
+      const body = url.includes("/git/ref/")
+        ? { object: { sha: "c1" } }
+        : url.includes("/git/commits/")
+          ? { tree: { sha: "t1" } }
+          : { tree: [{ path: "cv.tex", sha: "newer" }] };
+      return Response.json(body);
+    }) as typeof fetch;
+    for (const baseShas of [{ "cv.tex": "older" }, { "cv.tex": null }]) {
+      await assert.rejects(
+        commitViaGithubApi({
+          token: "t",
+          owner: "o",
+          repo: "r",
+          branch: "main",
+          mode: "current_branch",
+          commitMessage: "m",
+          files: { "cv.tex": "x" },
+          baseShas,
+        }),
+        (err: unknown) => err instanceof GithubWriteError && err.status === 409,
+      );
+    }
+    assert.deepEqual(writes, []);
+  });
+});

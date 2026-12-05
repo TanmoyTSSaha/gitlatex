@@ -22,6 +22,7 @@ export const SaveRequestSchema = z
     openPullRequest: z.boolean().default(false),
     baseBranch: z.string().min(1).optional(),
     files: z.record(z.string(), z.string()).default({}),
+    baseShas: z.record(z.string(), z.string().nullable()).optional(),
   })
   .superRefine((val, ctx) => {
     if (val.mode === "new_branch" && !val.newBranchName) {

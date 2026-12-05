@@ -8,6 +8,8 @@ import { AccountSection } from "@/components/settings/AccountSection";
 import { GitHubSection } from "@/components/settings/GitHubSection";
 import { EditorSection } from "@/components/settings/EditorSection";
 import { CompileSection } from "@/components/settings/CompileSection";
+import { AppsSection } from "@/components/settings/AppsSection";
+import { listGrants } from "@/lib/oauth-store";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 
 type PageProps = {
@@ -15,7 +17,7 @@ type PageProps = {
 };
 
 function parseSection(value: string | undefined): SettingsSection {
-  if (value === "github" || value === "editor" || value === "compile") {
+  if (value === "github" || value === "editor" || value === "compile" || value === "apps") {
     return value;
   }
   return "account";
@@ -55,6 +57,7 @@ export default async function SettingsPage({ searchParams }: PageProps) {
           {section === "editor" && (
             <EditorSection initialSettings={settings} />
           )}
+          {section === "apps" && <AppsSection grants={await listGrants(userId)} />}
           {section === "compile" && (
             <CompileSection initialSettings={settings} />
           )}

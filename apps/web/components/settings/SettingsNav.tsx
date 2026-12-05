@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 
-export type SettingsSection = "account" | "github" | "editor" | "compile";
+export type SettingsSection = "account" | "github" | "editor" | "compile" | "apps";
 
 const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "account", label: "Account" },
   { id: "github", label: "GitHub" },
   { id: "editor", label: "Editor" },
   { id: "compile", label: "Compile" },
+  { id: "apps", label: "Connected apps" },
 ];
 
 export function SettingsNav(props: { active: SettingsSection }) {

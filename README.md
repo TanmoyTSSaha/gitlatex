@@ -68,6 +68,15 @@ See `services/tex-worker/cloud-init.example.yaml` for a VM bootstrap that instal
 
 http://localhost:3000
 
+## Connect an AI agent (MCP)
+
+The web app is an MCP server at `https://<domain>/api/mcp`. Agents sign in with GitHub through your browser (OAuth), then can list, read, search and edit files in the projects you imported. Every edit is a commit on the project's branch.
+
+- claude.ai / Desktop: Settings → Connectors → Add custom connector → paste the URL.
+- Claude Code: `claude mcp add --transport http gitlatex https://<domain>/api/mcp`, then `/mcp` to sign in.
+
+Disconnect an agent in Settings → Connected apps. Changing `AUTH_SECRET` also disconnects all agents.
+
 ## Excloud on-demand start/stop
 
 1. **Enqueue** (`POST /api/compile`): after BullMQ enqueue, web calls `ensureWorkerRunning()` (best-effort — failures are logged; the job waits in Redis).

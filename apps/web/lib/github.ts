@@ -88,7 +88,7 @@ export async function getFileContent(
     encoding?: string;
     sha: string;
   };
-  if (!data.content || data.encoding !== "base64") {
+  if (typeof data.content !== "string" || data.encoding !== "base64") {
     throw new Error("Unexpected file payload");
   }
   const content = Buffer.from(data.content, "base64").toString("utf8");

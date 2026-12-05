@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
       mode: parsed.data.mode,
       commitMessage: parsed.data.commitMessage,
       files: parsed.data.files,
+      baseShas: parsed.data.baseShas,
       newBranchName: parsed.data.newBranchName,
       baseBranch: parsed.data.baseBranch ?? workspace.branch,
       openPullRequest: parsed.data.openPullRequest,

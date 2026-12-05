@@ -34,6 +34,8 @@ export function StudioBrowser(props: {
   const [tabs, setTabs] = useState<string[]>([]);
   const [pane, setPane] = useState<Pane>("editor");
   const [fileContents, setFileContents] = useState<Record<string, string>>({});
+  // What GitHub held when each file was loaded or last saved.
+  const [originals, setOriginals] = useState<Record<string, { content: string; sha: string }>>({});
   const [mainFile, setMainFile] = useState<string | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -47,17 +49,34 @@ export function StudioBrowser(props: {
   const fileContentsRef = useRef(fileContents);
   fileContentsRef.current = fileContents;
 
-  const dirtyFiles = fileContents;
+  const dirtyFiles = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(fileContents).filter(([path, c]) => c !== originals[path]?.content),
+      ),
+    [fileContents, originals],
+  );
   const hasDirtyFiles = Object.keys(dirtyFiles).length > 0;
 
-  const onSaveSuccess = useCallback((result: SaveSuccess) => {
+  const onSaveSuccess = useCallback((result: SaveSuccess, saved: Record<string, string>) => {
+    // A save to a new branch leaves this branch unchanged, so those stay unsaved here.
+    if (result.branch === branch) {
+      setOriginals((prev) => {
+        const next = { ...prev };
+        for (const [path, content] of Object.entries(saved)) {
+          const sha = result.shas[path];
+          if (sha) next[path] = { content, sha };
+        }
+        return next;
+      });
+    }
     const short = result.commitSha.slice(0, 7);
     setSaveMessage(
       result.pullRequestUrl
         ? `Saved ${short} on ${result.branch} — PR opened`
         : `Saved ${short} on ${result.branch}`,
     );
-  }, []);
+  }, [branch]);
 
   const texOptions = useMemo(() => rootTexFiles(entries), [entries]);
 
@@ -148,6 +167,7 @@ export function StudioBrowser(props: {
           throw new Error(body?.error ?? `File failed (${res.status})`);
         }
         const data = (await res.json()) as { content: string; sha: string };
+        setOriginals((prev) => (prev[path] ? prev : { ...prev, [path]: data }));
         setFileContents((prev) =>
           Object.prototype.hasOwnProperty.call(prev, path)
             ? prev
@@ -217,6 +237,9 @@ export function StudioBrowser(props: {
             workspaceId={workspaceId}
             branch={branch}
             files={dirtyFiles}
+            baseShas={Object.fromEntries(
+              Object.keys(dirtyFiles).map((path) => [path, originals[path]?.sha ?? null]),
+            )}
             defaultSaveMode={settings.defaultSaveMode}
             defaultOpenPr={settings.defaultOpenPr}
             onClose={() => setSaveOpen(false)}
@@ -237,7 +260,7 @@ export function StudioBrowser(props: {
           mainFile={mainFile}
           texOptions={texOptions}
           workspaceId={workspaceId}
-          fileContents={fileContents}
+          fileContents={dirtyFiles}
           hasDirtyFiles={hasDirtyFiles}
           onMainFileChange={setMainFile}
           onCompileCompleted={(jobId) => {

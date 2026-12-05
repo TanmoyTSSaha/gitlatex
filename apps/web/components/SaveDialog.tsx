@@ -9,6 +9,7 @@ export type SaveSuccess = {
   commitSha: string;
   branch: string;
   pullRequestUrl?: string;
+  shas: Record<string, string>;
 };
 
 export function SaveDialog(props: {
@@ -16,10 +17,11 @@ export function SaveDialog(props: {
   workspaceId: string;
   branch: string;
   files: Record<string, string>;
+  baseShas: Record<string, string | null>;
   defaultSaveMode?: UserSettings["defaultSaveMode"];
   defaultOpenPr?: boolean;
   onClose: () => void;
-  onSuccess: (result: SaveSuccess) => void;
+  onSuccess: (result: SaveSuccess, saved: Record<string, string>) => void;
 }) {
   const titleId = useId();
   const [commitMessage, setCommitMessage] = useState("");
@@ -50,6 +52,7 @@ export function SaveDialog(props: {
     setSaving(true);
     setError(null);
     setSuccess(null);
+    const saved = props.files;
     try {
       const res = await fetch("/api/save", {
         method: "POST",
@@ -62,13 +65,15 @@ export function SaveDialog(props: {
             mode === "new_branch" ? newBranchName.trim() : undefined,
           openPullRequest: mode === "new_branch" ? openPullRequest : false,
           baseBranch: props.branch,
-          files: props.files,
+          files: saved,
+          baseShas: props.baseShas,
         }),
       });
       const body = (await res.json().catch(() => null)) as {
         commitSha?: string;
         branch?: string;
         pullRequestUrl?: string;
+        shas?: Record<string, string>;
         error?: string;
       } | null;
       if (!res.ok || !body?.commitSha || !body.branch) {
@@ -78,9 +83,10 @@ export function SaveDialog(props: {
         commitSha: body.commitSha,
         branch: body.branch,
         pullRequestUrl: body.pullRequestUrl,
+        shas: body.shas ?? {},
       };
       setSuccess(result);
-      props.onSuccess(result);
+      props.onSuccess(result, saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -112,7 +118,9 @@ export function SaveDialog(props: {
           Save changes
         </h2>
         <p className="mt-1 text-xs text-zinc-500">
-          {fileCount === 0
+          {success
+            ? `base ${props.branch}`
+            : fileCount === 0
             ? "No edited files to save yet."
             : `${fileCount} file${fileCount === 1 ? "" : "s"} · base ${props.branch}`}
         </p>

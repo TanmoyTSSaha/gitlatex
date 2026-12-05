@@ -14,12 +14,16 @@ export type GithubWriteInput = {
   newBranchName?: string;
   baseBranch?: string;
   openPullRequest?: boolean;
+  /** Blob sha each file had when it was read (null: the file must not exist yet). */
+  baseShas?: Record<string, string | null>;
 };
 
 export type GithubWriteResult = {
   commitSha: string;
   branch: string;
   pullRequestUrl?: string;
+  /** New blob sha of every committed file. */
+  shas: Record<string, string>;
 };
 
 export type SaveTargets = {
@@ -180,6 +184,27 @@ export async function commitViaGithubApi(
   );
   const baseTreeSha = baseCommit.tree.sha;
 
+  // Refuse to overwrite a file that changed since it was read. A later push
+  // is caught by the non-force ref update below.
+  if (input.baseShas) {
+    const current = await ghJson<{
+      tree: { path: string; sha: string }[];
+      truncated?: boolean;
+    }>(token, `${base}/git/trees/${baseTreeSha}?recursive=1`);
+    if (current.truncated) {
+      throw new GithubWriteError(422, "Repository too large to check for conflicts");
+    }
+    const now = new Map(current.tree.map((e) => [e.path, e.sha]));
+    for (const [path, sha] of Object.entries(input.baseShas)) {
+      if ((now.get(path) ?? null) !== sha) {
+        throw new GithubWriteError(
+          409,
+          `${path} changed on GitHub since it was read; reload it and apply your change again.`,
+        );
+      }
+    }
+  }
+
   // 3. Blobs for each dirty file
   const treeEntries: Array<{
     path: string;
@@ -246,6 +271,7 @@ export async function commitViaGithubApi(
   const result: GithubWriteResult = {
     commitSha: commit.sha,
     branch: targets.targetBranch,
+    shas: Object.fromEntries(treeEntries.map((e) => [e.path, e.sha])),
   };
 
   // 7. Optional PR
