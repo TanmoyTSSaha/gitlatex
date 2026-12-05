@@ -422,7 +422,7 @@ export async function ensureWorkerRunning(opts?: {
       started: false,
       state: "running",
       message:
-        "VM is RUNNING. The TeX worker starts only after cloud-init installs Node; TeX Live can still take 10–20+ minutes. Preview appears when a job leaves queued.",
+        "VM is RUNNING. On a new VM the TeX worker starts only after Node and TeX Live are installed (10–20+ minutes). Preview appears when a job leaves queued.",
     };
   }
 

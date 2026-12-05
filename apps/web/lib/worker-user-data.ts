@@ -1,6 +1,6 @@
 /**
  * Cloud-init user_data for a first-boot GitLaTeX TeX worker VM.
- * Clones the repo, installs Node 22 + TeX Live, and starts a systemd unit.
+ * Clones the repo, installs Node 22 + TeX Live, then starts a systemd unit.
  */
 
 export type WorkerUserDataInput = {
@@ -59,6 +59,9 @@ if [ ! -d /opt/gitlatex/repo/.git ]; then
   git clone --depth 1 --branch ${JSON.stringify(input.gitRef)} ${JSON.stringify(repoUrl)} /opt/gitlatex/repo
 fi
 
+# The linked shared package resolves its imports from its own folder.
+(cd /opt/gitlatex/repo/packages/shared && npm install --omit=dev)
+
 cd /opt/gitlatex/repo/services/tex-worker
 node -e "const fs=require('fs'); const p=require('./package.json'); p.dependencies['@gitlatex/shared']='file:../../packages/shared'; fs.writeFileSync('package.json', JSON.stringify(p,null,2));"
 npm install --omit=dev
@@ -86,10 +89,11 @@ RestartSec=5
 WantedBy=multi-user.target
 UNIT
 
+# TeX Live is large (10-20+ minutes). Install it before the worker starts: jobs wait
+# in Redis meanwhile, and the worker's idle stop cannot power off a half-done install.
+apt-get install -y --no-install-recommends texlive-full latexmk >/var/log/gitlatex-texlive.log 2>&1
+
 systemctl daemon-reload
 systemctl enable --now gitlatex-tex-worker.service
-
-# TeX Live is large; do it after the worker is already listening on Redis.
-nohup apt-get install -y --no-install-recommends texlive-full latexmk >/var/log/gitlatex-texlive.log 2>&1 &
 `;
 }

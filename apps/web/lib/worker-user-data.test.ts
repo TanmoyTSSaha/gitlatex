@@ -33,13 +33,18 @@ describe("buildWorkerUserData", () => {
     assert.match(script, /file:\.\.\/\.\.\/packages\/shared/);
   });
 
-  it("starts the systemd worker before apt texlive-full", () => {
+  it("installs the linked shared package's own dependencies", () => {
+    assert.match(script, /cd \/opt\/gitlatex\/repo\/packages\/shared && npm install --omit=dev/);
+  });
+
+  it("finishes installing TeX before the worker can take jobs or idle-stop", () => {
     const workerAt = script.indexOf(
       "systemctl enable --now gitlatex-tex-worker",
     );
     const texAt = script.lastIndexOf("texlive-full");
     assert.ok(workerAt >= 0, "worker unit must be enabled");
-    assert.ok(texAt > workerAt, "TeX install must run after the worker is up");
+    assert.ok(texAt < workerAt, "TeX install must finish before the worker starts");
+    assert.doesNotMatch(script, /texlive-full.*&\s*$/m);
   });
 
   it("embeds a git token in the clone URL when provided", () => {

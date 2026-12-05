@@ -15,6 +15,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
 # Shared package (file: dep for Docker; workspace:* used locally via pnpm)
 COPY packages/shared /packages/shared
 COPY services/tex-worker/package.json ./
+RUN cd /packages/shared && npm install --omit=dev
 RUN node -e "const p=require('./package.json'); p.dependencies['@gitlatex/shared']='file:../packages/shared'; require('fs').writeFileSync('package.json', JSON.stringify(p,null,2));" \
   && npm install --omit=dev
 
